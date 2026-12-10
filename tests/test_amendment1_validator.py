@@ -181,7 +181,9 @@ def test_lz02_principal_org_id_accepted():
         "Resource": [GOOD_MODEL_ARN],
         "Condition": {"StringEquals": {"aws:PrincipalOrgID": "o-abc123"}},
     }
-    assert status(run(with_endpoint(good_resources(), policy=policy_json([stmt]))), "LZ-02") == "PASS"
+    # Amendment 2: the org must be declared in bank_org_ids.
+    c = controls_with(bank_org_ids=["o-abc123"])
+    assert status(run(with_endpoint(good_resources(), policy=policy_json([stmt])), c), "LZ-02") == "PASS"
 
 
 def test_lz02_principal_account_passes():

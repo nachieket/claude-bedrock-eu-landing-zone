@@ -105,7 +105,10 @@ class FakeClient:
 
     def _call(self, op, kwargs):
         self.calls.append((self.service, op, kwargs))
-        return json.loads(json.dumps(self.responses.get(op, {})))
+        resp = self.responses.get(op, {})
+        if callable(resp):
+            resp = resp(**kwargs)
+        return json.loads(json.dumps(resp))
 
     def get_paginator(self, op):
         self.calls.append((self.service, "get_paginator", {"op": op}))

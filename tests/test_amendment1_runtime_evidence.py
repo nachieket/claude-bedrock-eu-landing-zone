@@ -27,7 +27,19 @@ ENDPOINT_POLICY = json.dumps(
 )
 
 
-def iam_responses(statements, attached=None):
+VPC_ACCESS_DOC = {
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Effect": "Allow",
+            "Action": ["ec2:CreateNetworkInterface", "ec2:DescribeNetworkInterfaces", "ec2:DeleteNetworkInterface"],
+            "Resource": "*",
+        }
+    ],
+}
+
+
+def iam_responses(statements, attached=None, documents=None):
     attached = attached or [
         {
             "PolicyName": "AWSLambdaVPCAccessExecutionRole",
@@ -42,6 +54,17 @@ def iam_responses(statements, attached=None):
             "PolicyDocument": {"Version": "2012-10-17", "Statement": statements},
         },
         "list_attached_role_policies": {"AttachedPolicies": attached, "IsTruncated": False},
+        # Amendment 2 item 7: default-version documents of attached policies.
+        "get_policy": lambda PolicyArn, **_: {
+            "Policy": {"Arn": PolicyArn, "PolicyName": PolicyArn.rsplit("/", 1)[-1], "DefaultVersionId": "v1"}
+        },
+        "get_policy_version": lambda PolicyArn, VersionId="v1", **_: {
+            "PolicyVersion": {
+                "Document": (documents or {}).get(PolicyArn, VPC_ACCESS_DOC),
+                "VersionId": VersionId,
+                "IsDefaultVersion": True,
+            }
+        },
         "describe_vpc_endpoints": {
             "VpcEndpoints": [
                 {
@@ -108,7 +131,8 @@ def test_snapshot_role_calls_only_read_iam_methods():
     called = set(iam_ops) | {kw.get("op") for svc, op, kw in session.calls if svc == "iam" and op == "get_paginator"}
     assert {"list_role_policies", "get_role_policy", "list_attached_role_policies"} <= called, called
     for svc, op, kw in session.calls:
-        if svc == "iam" and op != "get_paginator":
+        # Role-scoped calls carry RoleName; get_policy/get_policy_version (Amendment 2) take PolicyArn.
+        if svc == "iam" and op in {"list_role_policies", "get_role_policy", "list_attached_role_policies"}:
             assert kw.get("RoleName") == ROLE, (op, kw)
     all_ops = [op for _, op, _ in session.calls]
     assert all(op.startswith(READ_ONLY_PREFIXES) for op in all_ops), all_ops
