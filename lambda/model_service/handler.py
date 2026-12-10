@@ -24,7 +24,8 @@ from typing import Any
 import boto3
 from botocore.exceptions import ParamValidationError
 
-_CORRELATION_RE = re.compile(r"^[A-Za-z0-9-]{1,64}$")
+# fullmatch, not match: "$" would accept a trailing newline (log-line injection).
+_CORRELATION_RE = re.compile(r"[A-Za-z0-9-]{1,64}")
 _client = None
 
 
@@ -40,7 +41,7 @@ def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
     if not prompt or len(prompt) > 20_000:
         return {"error": "prompt must be a non-empty string up to 20,000 characters"}
     correlation_id = str(event.get("correlation_id", ""))
-    if not _CORRELATION_RE.match(correlation_id):
+    if not _CORRELATION_RE.fullmatch(correlation_id):
         return {"error": "correlation_id must be 1-64 characters of letters, digits or hyphens"}
     model_id = str(event.get("model_id") or os.environ["MODEL_ID"])
 

@@ -78,7 +78,10 @@ def lz01(rs: list[Resource], cfg: dict[str, Any]) -> tuple[Status, list[str], li
         if r.values.get("map_public_ip_on_launch") is True:
             findings.append(f"{r.address}: map_public_ip_on_launch is true")
     for r in of_type(rs, "aws_instance", "aws_launch_template"):
-        if r.values.get("associate_public_ip_address") is True:
+        interfaces = _as_list(r.values.get("network_interfaces"))
+        if r.values.get("associate_public_ip_address") is True or any(
+            str(i.get("associate_public_ip_address")).lower() == "true" for i in interfaces if isinstance(i, dict)
+        ):
             findings.append(f"{r.address}: associates a public IP")
     for r in of_type(rs, "aws_route"):
         if str(r.values.get("gateway_id") or "").startswith("igw-") or r.values.get("nat_gateway_id"):
@@ -142,7 +145,7 @@ def lz03(rs: list[Resource], cfg: dict[str, Any]) -> tuple[Status, list[str], li
             checked.append(address)
             sid = st.get("Sid", "(no Sid)")
             resources = [str(x) for x in _as_list(st.get("Resource"))]
-            if not resources or any("*" in x for x in resources):
+            if not resources or any("*" in x or not x.strip() for x in resources):
                 findings.append(f"{address} {sid}: Bedrock Allow uses a wildcard or empty resource")
             conditions = json.dumps(st.get("Condition") or {})
             if "aws:SourceVpce" not in conditions:

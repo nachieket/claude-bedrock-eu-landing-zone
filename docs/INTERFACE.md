@@ -20,7 +20,7 @@ Tests are written against this document, not implementation internals.
 
 | ID | FAIL when | UNVERIFIED when |
 | --- | --- | --- |
-| LZ-01 | any `aws_internet_gateway`, `aws_egress_only_internet_gateway`, `aws_nat_gateway`, `aws_eip`; any `aws_subnet` with `map_public_ip_on_launch: true`; `aws_instance`/`aws_launch_template` with `associate_public_ip_address: true`; an `aws_route` with `gateway_id` starting `igw-` or any `nat_gateway_id`; an `aws_route_table` inline `route` likewise | never |
+| LZ-01 | any `aws_internet_gateway`, `aws_egress_only_internet_gateway`, `aws_nat_gateway`, `aws_eip`; any `aws_subnet` with `map_public_ip_on_launch: true`; `aws_instance`/`aws_launch_template` with `associate_public_ip_address: true` (top level or in `network_interfaces[]`); an `aws_route` with `gateway_id` starting `igw-` or any `nat_gateway_id`; an `aws_route_table` inline `route` likewise | never |
 | LZ-02 | no `aws_vpc_endpoint` whose `service_name` ends `.bedrock-runtime`; or such an endpoint is not `vpc_endpoint_type: "Interface"` or lacks `private_dns_enabled: true` | never |
 | LZ-03 | an IAM `Allow` statement (in `aws_iam_role_policy.policy`, `aws_iam_policy.policy` or `aws_iam_role.inline_policy[].policy`, JSON strings) with any action starting `bedrock:` or equal to `*` has a resource containing `*`, an empty resource, or no `aws:SourceVpce` anywhere in its `Condition` | a policy-bearing resource has no `policy` value (computed), or no Bedrock Allow exists at all |
 | LZ-04 | a Bedrock ARN (from those IAM Allow resources and from `aws_vpc_endpoint.policy` resources) contains `inference-profile/global.` or `:global.`, or its region (4th ARN field) is not in `approved_regions`, or it is an inference profile whose ID starts `us.`, `us-gov.`, `apac.`, `jp.`, `au.`, `ca.`, or `eu.` when `eu.` is not allowed; an `aws_lambda_function` `environment[0].variables.MODEL_ID` starting with one of those prefixes. `eu.` is allowed only when `approved_regions` has more than one region and all start `eu-` | no Bedrock ARNs and no `MODEL_ID` found |
@@ -55,7 +55,7 @@ LZ-04 FAIL, the rest PASS, exit 1. `fixtures/make_fixtures.py` regenerates both 
 ## Lambda: `lambda/model_service/handler.py`
 
 - `handler(event, context=None) -> dict`. Rejects a missing, empty or >20,000-character prompt,
-  and a `correlation_id` not matching `^[A-Za-z0-9-]{1,64}$`, returning `{"error": ...}` without calling Bedrock.
+  and a `correlation_id` that does not fully match `[A-Za-z0-9-]{1,64}` (no trailing newline), returning `{"error": ...}` without calling Bedrock.
 - Calls `bedrock-runtime` `converse` with `modelId` (event `model_id` or env `MODEL_ID`),
   `messages`, `inferenceConfig.maxTokens = 512` and `requestMetadata={"correlation_id": ...}`.
   If that raises `botocore.exceptions.ParamValidationError`, retries once without
