@@ -2,9 +2,11 @@
 
 > Independent demonstration for a fictional bank (Northbridge Bank). Not affiliated with Anthropic or AWS. Not legal advice: 'relevant to' marks obligation themes a control produces evidence for, never compliance with them.
 
-- Generated: 2026-12-10T19:31:22+00:00
-- Repository commit: `9cc21e5`
-- Plan file: `fixtures/plan-good.json` (SHA-256 `63af809e10b26422ea7bbf00e1a9d184c06f1ec7de9f126ff59e26ee1735ce7b`), Terraform 1.9.8
+> **Synthetic fixture:** this plan was hand-built to mirror the Terraform with every value resolved. It is not the output of a real `terraform plan` against an AWS account.
+
+- Generated: 2026-12-10T19:51:34+00:00
+- Repository commit: `1c679e0`
+- Plan file: `fixtures/plan-good.json` (SHA-256 `c3e741df3985c01d988769132e20110f50865a1e8385bd37dd6a13de3307f0c9`), Terraform synthetic
 
 ## Design-time results (from the Terraform plan)
 

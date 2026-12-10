@@ -1,11 +1,12 @@
 {
-  "generated_at": "2026-12-10T19:31:22+00:00",
-  "repo_commit": "9cc21e5",
+  "generated_at": "2026-12-10T19:51:34+00:00",
+  "repo_commit": "1c679e0",
   "disclaimer": "Independent demonstration for a fictional bank (Northbridge Bank). Not affiliated with Anthropic or AWS. Not legal advice: 'relevant to' marks obligation themes a control produces evidence for, never compliance with them.",
   "design_time": {
+    "synthetic_fixture": true,
     "source": "fixtures/plan-good.json",
-    "sha256": "63af809e10b26422ea7bbf00e1a9d184c06f1ec7de9f126ff59e26ee1735ce7b",
-    "terraform_version": "1.9.8",
+    "sha256": "c3e741df3985c01d988769132e20110f50865a1e8385bd37dd6a13de3307f0c9",
+    "terraform_version": "synthetic",
     "results": [
       {
         "control_id": "LZ-01",
@@ -15,7 +16,8 @@
         "checked": [
           "module.network.aws_vpc.this",
           "module.network.aws_subnet.private[0]",
-          "module.network.aws_route_table.private"
+          "module.network.aws_route_table.private",
+          "module.model_service.aws_lambda_function.model_service"
         ],
         "relevant_to": [
           "GDPR security of processing",
