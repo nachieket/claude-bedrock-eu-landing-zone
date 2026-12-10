@@ -41,6 +41,11 @@ variable "allowed_model_ids" {
   description = "Model or profile IDs a caller may request instead of model_id. Defaults to model_id only."
   type        = list(string)
   default     = []
+
+  validation {
+    condition     = alltrue([for m in var.allowed_model_ids : !strcontains(m, "global.") && !strcontains(m, "*")])
+    error_message = "allowed_model_ids must not contain global.* profiles or wildcards."
+  }
 }
 
 variable "vpc_cidr" {

@@ -27,19 +27,39 @@ def role_policies(iam: Any, role: str) -> dict[str, Any]:
         for name in iam.list_role_policies(RoleName=role)["PolicyNames"]
     }
     attached = [p["PolicyArn"] for p in iam.list_attached_role_policies(RoleName=role)["AttachedPolicies"]]
-    return {"role_name": role, "inline_policies": inline, "attached_policy_arns": attached}
+    documents: dict[str, Any] = {}
+    for arn in attached:
+        try:
+            version = iam.get_policy(PolicyArn=arn)["Policy"]["DefaultVersionId"]
+            documents[arn] = iam.get_policy_version(PolicyArn=arn, VersionId=version)["PolicyVersion"]["Document"]
+        except Exception:  # e.g. AccessDenied on one policy: record it as unread (UNVERIFIED), keep going
+            documents[arn] = None
+    return {
+        "role_name": role,
+        "inline_policies": inline,
+        "attached_policy_arns": attached,
+        "attached_policies": documents,
+    }
 
 
-def snapshot(region: str, bucket: str, trail: str, session: Any = None, role: str | None = None) -> dict[str, Any]:
+def snapshot(
+    region: str,
+    bucket: str,
+    trail: str,
+    session: Any = None,
+    role: str | None = None,
+    vpc_id: str | None = None,
+) -> dict[str, Any]:
     import boto3
 
     s = session or boto3.Session(region_name=region)
     ec2, s3, ct, kms = s.client("ec2"), s.client("s3"), s.client("cloudtrail"), s.client("kms")
     bedrock = s.client("bedrock")
 
-    endpoints = ec2.describe_vpc_endpoints(
-        Filters=[{"Name": "service-name", "Values": [f"com.amazonaws.{region}.bedrock-runtime"]}]
-    )["VpcEndpoints"]
+    filters = [{"Name": "service-name", "Values": [f"com.amazonaws.{region}.bedrock-runtime"]}]
+    if vpc_id:
+        filters.append({"Name": "vpc-id", "Values": [vpc_id]})
+    endpoints = ec2.describe_vpc_endpoints(Filters=filters)["VpcEndpoints"]
     encryption = s3.get_bucket_encryption(Bucket=bucket)["ServerSideEncryptionConfiguration"]
     key_ids = [
         r["ApplyServerSideEncryptionByDefault"].get("KMSMasterKeyID")
@@ -94,10 +114,11 @@ def main() -> None:  # pragma: no cover - needs AWS credentials
     p.add_argument("--bucket", required=True)
     p.add_argument("--trail", default="northbridge-ai-trail")
     p.add_argument("--role", default="northbridge-ai-model-service", help="model service IAM role name")
+    p.add_argument("--vpc-id", help="only evaluate endpoints in the workload VPC")
     p.add_argument("--out", type=Path, default=Path("evidence/runtime.json"))
     p.add_argument("--sanitise", action="store_true")
     a = p.parse_args()
-    data = snapshot(a.region, a.bucket, a.trail, role=a.role)
+    data = snapshot(a.region, a.bucket, a.trail, role=a.role, vpc_id=a.vpc_id)
     if a.sanitise:
         data = sanitise(data, data["account_id"])
     a.out.parent.mkdir(parents=True, exist_ok=True)

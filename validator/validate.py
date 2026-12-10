@@ -8,6 +8,7 @@ contain the value yet (Terraform computes it at apply time); the runtime snapsho
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import sys
 from collections.abc import Iterator
@@ -79,23 +80,75 @@ ATTACHMENT_TYPES = (
 )
 
 
+POSITIVE_OPERATORS = ("stringequals", "forallvalues:stringequals")
+ROUTE_TARGETS = (
+    "gateway_id",
+    "nat_gateway_id",
+    "egress_only_gateway_id",
+    "transit_gateway_id",
+    "network_interface_id",
+    "vpc_endpoint_id",
+    "core_network_arn",
+    "carrier_gateway_id",
+    "local_gateway_id",
+    "vpc_peering_connection_id",
+)
+
+
+def condition_values(st: dict[str, Any], key: str) -> list[str] | None:
+    """Values of `key` under a positive equality operator only (StringEquals or
+    ForAllValues:StringEquals). None if the key is absent or only under another operator."""
+    found: list[str] | None = None
+    for operator, block in (st.get("Condition") or {}).items():
+        if str(operator).lower() not in POSITIVE_OPERATORS or not isinstance(block, dict):
+            continue
+        for k, value in block.items():
+            if str(k).lower() == key.lower():
+                found = (found or []) + [str(v) for v in _as_list(value)]
+    return found
+
+
+def _wild(text: str) -> bool:
+    return "*" in text or "?" in text
+
+
 def _set(value: Any) -> bool:
     """Terraform plans emit "" for unset string attributes; treat that as unset."""
     return value not in (None, "", [], {})
 
 
-def _route_findings(address: str, route: dict[str, Any]) -> list[str]:
-    out = []
-    gw = str(route.get("gateway_id") or "")
-    dest = route.get("destination_cidr_block") or route.get("cidr_block") or route.get("ipv6_cidr_block") or ""
-    dest = dest or route.get("destination_ipv6_cidr_block") or ""
-    if gw.startswith("igw-") or _set(route.get("nat_gateway_id")) or _set(route.get("egress_only_gateway_id")):
-        out.append(f"{address}: route to an internet, egress-only or NAT gateway")
-    elif dest in OPEN_ROUTES and (
-        _set(route.get("transit_gateway_id")) or _set(route.get("network_interface_id")) or _set(gw)
+def _route_findings(address: str, route: dict[str, Any], cfg: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """(findings, unknown) for one route: any non-local target must stay inside internal_cidrs."""
+    targets = [t for t in ROUTE_TARGETS if _set(route.get(t)) and str(route.get(t)) != "local"]
+    if not targets:
+        return [], []
+    # Internet and NAT gateways are a path out whatever the destination.
+    if (
+        str(route.get("gateway_id") or "").startswith("igw-")
+        or _set(route.get("nat_gateway_id"))
+        or _set(route.get("egress_only_gateway_id"))
     ):
-        out.append(f"{address}: default route ({dest}) leaves the VPC via a gateway or network interface")
-    return out
+        return [f"{address}: route to an internet, egress-only or NAT gateway"], []
+    dest = next(
+        (
+            str(route[k])
+            for k in ("destination_cidr_block", "cidr_block", "destination_ipv6_cidr_block", "ipv6_cidr_block")
+            if _set(route.get(k))
+        ),
+        "",
+    )
+    if not dest:
+        if _set(route.get("destination_prefix_list_id")):
+            return [], [f"{address}: route to a prefix list via {targets[0]}; its CIDRs aren't in the plan"]
+        return [], []
+    internal = [ipaddress.ip_network(c) for c in cfg.get("internal_cidrs") or ()]
+    try:
+        net = ipaddress.ip_network(dest, strict=False)
+    except ValueError:
+        return [], [f"{address}: route destination {dest!r} is not a CIDR"]
+    if any(net.version == i.version and net.subnet_of(i) for i in internal):
+        return [], []
+    return [f"{address}: route to {dest} via {targets[0]} leaves the private network"], []
 
 
 def _load_policy(raw: Any) -> dict[str, Any] | None:
@@ -150,14 +203,17 @@ def lz01(rs: list[Resource], cfg: dict[str, Any]) -> tuple[Status, list[str], li
             str(i.get("associate_public_ip_address")).lower() == "true" for i in interfaces if isinstance(i, dict)
         ):
             findings.append(f"{r.address}: associates a public IP")
+    unknown: list[str] = []
     for r in of_type(rs, "aws_route"):
-        findings += _route_findings(r.address, r.values)
+        f, u = _route_findings(r.address, r.values, cfg)
+        findings += f
+        unknown += u
     for r in of_type(rs, "aws_route_table", "aws_default_route_table"):
         for route in _as_list(r.values.get("route")):
             if isinstance(route, dict):
-                findings += [
-                    f.replace(r.address, f"{r.address} (inline)", 1) for f in _route_findings(r.address, route)
-                ]
+                f, u = _route_findings(f"{r.address} (inline)", route, cfg)
+                findings += f
+                unknown += u
     for r in of_type(rs, "aws_lambda_function"):
         vpc = _first(r.values.get("vpc_config"))
         if not _set(vpc.get("subnet_ids")) and "subnet_ids" not in vpc and not vpc:
@@ -176,7 +232,9 @@ def lz01(rs: list[Resource], cfg: dict[str, Any]) -> tuple[Status, list[str], li
             "aws_lambda_function",
         )
     ]
-    return ("FAIL" if findings else "PASS"), findings, checked
+    if findings:
+        return "FAIL", findings + unknown, checked
+    return ("UNVERIFIED" if unknown else "PASS"), unknown, checked
 
 
 def lz02(rs: list[Resource], cfg: dict[str, Any]) -> tuple[Status, list[str], list[str]]:
@@ -205,13 +263,25 @@ def lz02(rs: list[Resource], cfg: dict[str, Any]) -> tuple[Status, list[str], li
             sid = st.get("Sid", "(no Sid)")
             if "*" in _actions(st) or "NotAction" in st:
                 findings.append(f"{r.address} {sid}: endpoint policy allows every action")
-            if any(str(x) == "*" for x in _as_list(st.get("Resource"))) or "NotResource" in st:
-                findings.append(f"{r.address} {sid}: endpoint policy allows every resource")
-            cond = json.dumps(st.get("Condition") or {})
-            if "aws:PrincipalAccount" not in cond and "aws:PrincipalOrgID" not in cond:
+            if any(_wild(str(x)) for x in _as_list(st.get("Resource"))) or "NotResource" in st:
+                findings.append(f"{r.address} {sid}: endpoint policy uses a wildcard resource")
+            accounts = condition_values(st, "aws:PrincipalAccount")
+            orgs = condition_values(st, "aws:PrincipalOrgID")
+            bank_accounts = {str(a) for a in cfg.get("bank_account_ids") or ()}
+            bank_orgs = {str(o) for o in cfg.get("bank_org_ids") or ()}
+            if accounts is None and orgs is None:
                 findings.append(
-                    f"{r.address} {sid}: endpoint policy does not restrict callers to the bank's account or org"
+                    f"{r.address} {sid}: endpoint policy does not restrict callers to the bank's account or org "
+                    "(aws:PrincipalAccount or aws:PrincipalOrgID under StringEquals)"
                 )
+            elif not bank_accounts and not bank_orgs:
+                unknown.append(f"{r.address} {sid}: no bank_account_ids or bank_org_ids declared to compare against")
+            elif (accounts is not None and not set(accounts) <= bank_accounts) or (
+                orgs is not None and not set(orgs) <= bank_orgs
+            ):
+                findings.append(f"{r.address} {sid}: endpoint policy admits principals outside the bank")
+            elif (accounts is not None and not accounts) or (orgs is not None and not orgs):
+                findings.append(f"{r.address} {sid}: empty principal restriction")
     if findings:
         return "FAIL", findings + unknown, [r.address for r in eps]
     if unknown:
@@ -234,14 +304,19 @@ def _bedrock_allows(doc: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _sourcevpce_values(st: dict[str, Any]) -> list[str] | None:
-    """Values of aws:SourceVpce under StringEquals only. None when absent or under another operator."""
-    for operator, block in (st.get("Condition") or {}).items():
-        if not isinstance(block, dict):
-            continue
-        for key, value in block.items():
-            if key.lower() == "aws:sourcevpce" and operator == "StringEquals":
-                return [str(v) for v in _as_list(value)]
-    return None
+    return condition_values(st, "aws:SourceVpce")
+
+
+def _attached_policy_arns(rs: list[Resource]) -> Iterator[tuple[str, str]]:
+    for r in of_type(rs, *ATTACHMENT_TYPES):
+        if _set(r.values.get("policy_arn")):
+            yield r.address, str(r.values["policy_arn"])
+    for r in of_type(rs, "aws_iam_role_policy_attachments_exclusive"):
+        for arn in _as_list(r.values.get("policy_arns")):
+            yield r.address, str(arn)
+    for r in of_type(rs, "aws_iam_role"):
+        for arn in _as_list(r.values.get("managed_policy_arns")):
+            yield f"{r.address} (managed_policy_arns)", str(arn)
 
 
 def lz03(rs: list[Resource], cfg: dict[str, Any]) -> tuple[Status, list[str], list[str]]:
@@ -250,11 +325,13 @@ def lz03(rs: list[Resource], cfg: dict[str, Any]) -> tuple[Status, list[str], li
     checked: list[str] = []
     found_allow = False
     endpoint_ids = _endpoint_ids(rs)
-    for r in of_type(rs, *ATTACHMENT_TYPES):
-        arn = str(r.values.get("policy_arn") or "")
+    known_docs = {str(r.values.get("arn")) for r in of_type(rs, "aws_iam_policy") if _set(r.values.get("arn"))}
+    for address, arn in _attached_policy_arns(rs):
+        checked.append(address)
         if arn.startswith("arn:aws:iam::aws:policy/AmazonBedrock") or arn in BROAD_MANAGED_POLICIES:
-            findings.append(f"{r.address}: attaches broad managed policy {arn}")
-        checked.append(r.address)
+            findings.append(f"{address}: attaches broad managed policy {arn}")
+        elif not arn.startswith("arn:aws:iam::aws:policy/") and arn not in known_docs:
+            unknown.append(f"{address}: attaches customer-managed policy {arn} whose document isn't available")
     for address, doc in _policy_documents(rs):
         if doc is None:
             unknown.append(f"{address}: policy is computed at apply time; check the runtime results")
@@ -267,7 +344,7 @@ def lz03(rs: list[Resource], cfg: dict[str, Any]) -> tuple[Status, list[str], li
                 findings.append(f"{address} {sid}: Allow with NotAction grants Bedrock implicitly")
                 continue
             resources = [str(x) for x in _as_list(st.get("Resource"))]
-            if "NotResource" in st or not resources or any("*" in x or not x.strip() for x in resources):
+            if "NotResource" in st or not resources or any(_wild(x) or not x.strip() for x in resources):
                 findings.append(f"{address} {sid}: Bedrock Allow uses a wildcard or empty resource")
             vpce = _sourcevpce_values(st)
             if vpce is None:
@@ -318,6 +395,9 @@ def lz04(rs: list[Resource], cfg: dict[str, Any]) -> tuple[Status, list[str], li
         env = _first(r.values.get("environment")).get("variables") or {}
         if "MODEL_ID" in env:
             refs.append((r.address, str(env["MODEL_ID"])))
+        for entry in str(env.get("ALLOWED_MODEL_IDS", "")).split(","):
+            if entry.strip():
+                refs.append((f"{r.address} (ALLOWED_MODEL_IDS)", entry.strip()))
 
     for address, ref in refs:
         checked.append(address)

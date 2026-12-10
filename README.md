@@ -1,8 +1,10 @@
 # Claude on Bedrock: a private EU landing zone with an evidence pack
 
-**A UK bank can use Claude without its AI workload ever touching the public internet, and can
-prove it from every Terraform plan.** This repo builds that path on Amazon Bedrock in eu-west-2
-(London) and turns each plan into an evidence pack an auditor can read.
+**A UK bank can use Claude without its AI workload ever touching the public internet.** This
+repo builds that path on Amazon Bedrock in eu-west-2 (London), checks every Terraform plan for
+known misconfigurations, re-checks the deployed account after apply, and turns both into an
+evidence pack an auditor can read. Values Terraform only knows at apply time are reported as
+UNVERIFIED, never as passed.
 
 Scenario: **Northbridge Bank (fictional)**. All IDs in committed files are AWS documentation
 examples (account `111122223333`). Not affiliated with Anthropic or AWS. Not legal advice.
@@ -46,11 +48,16 @@ plan). It is never reported as a pass. `--fail-on-unverified` turns it into a fa
 it), and after apply the same eight checks run against a read-only snapshot of the deployed
 account (`validator.runtime`), which covers what the plan couldn't.
 
-The validator was hardened after an independent review found plans it wrongly passed: a
+The validator was hardened twice after an independent reviewer found plans it wrongly passed.
+Round one: a
 managed `AmazonBedrockFullAccess` attachment, `Bedrock:*` in upper case, `NotAction`,
 `StringEqualsIfExists` on the endpoint condition, a `global.*` profile written as a full ARN,
 an open endpoint policy, a trail with logging switched off, and the AWS-managed key passing as
-"customer-managed". Each is now a failing test.
+"customer-managed". Round two found the same bug class elsewhere (an inverted account condition on
+the endpoint policy, `managed_policy_arns`, a split `0.0.0.0/1` default route, `?` wildcards), so
+condition parsing now follows one rule everywhere and routes are judged by destination. Each case
+is a failing test. It is a checker for known patterns, not a proof: treat a PASS as "none of the
+known mistakes found".
 
 ## Run it in 60 seconds (no AWS account)
 

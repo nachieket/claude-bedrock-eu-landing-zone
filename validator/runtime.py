@@ -101,8 +101,24 @@ def snapshot_to_resources(snap: dict[str, Any]) -> list[Resource]:
     role = snap.get("model_service_role") or {}
     for pname, doc in (role.get("inline_policies") or {}).items():
         rs.append(Resource(f"runtime.role_policy[{pname}]", "aws_iam_role_policy", {"policy": _policy_text(doc)}))
+    documents = role.get("attached_policies") or {}
     for arn in role.get("attached_policy_arns") or []:
         rs.append(Resource(f"runtime.role_attachment[{arn}]", "aws_iam_role_policy_attachment", {"policy_arn": arn}))
+        doc = documents.get(arn)
+        # A null, empty or statement-less document was not really read: leave it unavailable.
+        if isinstance(doc, str) and doc.strip():
+            try:
+                doc = json.loads(doc)
+            except ValueError:
+                doc = None
+        if isinstance(doc, dict) and doc.get("Statement"):
+            rs.append(
+                Resource(
+                    f"runtime.attached_policy[{arn}]",
+                    "aws_iam_policy",
+                    {"arn": arn, "policy": _policy_text(documents[arn])},
+                )
+            )
     return rs
 
 

@@ -6,6 +6,13 @@ approved_regions: [eu-west-2]   # UK-only stance; see ADR-001 for the EU-wide al
 # EU-wide stance only: list every destination region the eu.* profile can route to (from AWS
 # docs for your model, checked on the day), and add each one to approved_regions.
 eu_profile_destinations: []
+# Who may use the bank's private endpoints. Replace the AWS documentation example account with
+# your own account IDs (or use bank_org_ids for an AWS Organization).
+bank_account_ids: ["111122223333"]
+bank_org_ids: []
+# Route destinations considered internal (on-premises and other VPCs). Anything else via a
+# non-local target is treated as a path out.
+internal_cidrs: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]
 
 controls:
   LZ-01:

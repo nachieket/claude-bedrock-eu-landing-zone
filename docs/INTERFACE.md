@@ -105,3 +105,35 @@ LZ-04 FAIL, the rest PASS, exit 1. `fixtures/make_fixtures.py` regenerates both 
    (`iam.list_attached_role_policies`) under key `model_service_role`.
 10. **Lambda**: an event `model_id` is honoured only if it is in env `ALLOWED_MODEL_IDS`
     (comma-separated; defaults to just `MODEL_ID`); otherwise `{"error": ...}` without calling Bedrock.
+
+## Amendment 2 (after the re-review)
+
+1. **`controls.yaml` gains** `bank_account_ids` (list), `bank_org_ids` (list) and `internal_cidrs`
+   (default RFC 1918: `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`). The committed file lists the
+   documentation account `111122223333`; deployers replace it with their own.
+2. **Condition parsing, one rule everywhere.** A condition key only counts when it sits under
+   `StringEquals` or `ForAllValues:StringEquals` (keys compared case-insensitively). `...IfExists`,
+   `StringNot...`, `StringLike` and `ForAnyValue:...` never count.
+3. **LZ-02**: each Allow in the bedrock-runtime endpoint policy needs `aws:PrincipalAccount` with every
+   value in `bank_account_ids`, or `aws:PrincipalOrgID` with every value in `bank_org_ids`, under rule 2.
+   Wrong account → FAIL. If both lists are empty → UNVERIFIED (nothing to compare against). Any `*` or
+   `?` anywhere in a `Resource` → FAIL.
+4. **LZ-03**: also inspects `aws_iam_role.managed_policy_arns` and
+   `aws_iam_role_policy_attachments_exclusive.policy_arns`; the broad-policy rule applies to them. An
+   attachment (any kind) of a policy ARN that is not AWS-managed (`arn:aws:iam::aws:policy/...`) and
+   whose document is not available → UNVERIFIED. `?` counts as a wildcard like `*`.
+5. **LZ-01 routes**: any route whose target is not `local` (any of `gateway_id`, `nat_gateway_id`,
+   `egress_only_gateway_id`, `transit_gateway_id`, `network_interface_id`, `vpc_endpoint_id`,
+   `core_network_arn`, `carrier_gateway_id`, `local_gateway_id`, `vpc_peering_connection_id`) FAILs
+   unless its destination CIDR lies inside one of `internal_cidrs`. (So `0.0.0.0/1` + `128.0.0.0/1`
+   via a TGW FAIL; `10.20.0.0/16` via a TGW passes.) A `destination_prefix_list_id` destination →
+   UNVERIFIED.
+6. **LZ-04**: every comma-separated entry of a Lambda's `ALLOWED_MODEL_IDS` is checked like `MODEL_ID`.
+7. **Runtime**: `snapshot(..., role=...)` also fetches each attached policy's default version document
+   (`iam.get_policy` and `iam.get_policy_version`) into `model_service_role.attached_policies`
+   (`{arn: document}`); runtime LZ-03 evaluates those documents, and an attached ARN without a
+   document → UNVERIFIED. `snapshot(..., vpc_id=...)` filters endpoints to that VPC.
+8. **Clarifications**: a null, empty or statement-less attached document counts as unavailable
+   (UNVERIFIED). If reading one attached policy fails, the snapshot records it with a null document
+   and continues. Routes via an internet, egress-only or NAT gateway FAIL whatever their destination
+   (the internal-CIDR exception applies to the other targets).
