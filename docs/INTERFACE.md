@@ -163,3 +163,6 @@ runtime snapshot now resolves it.
      `model_arn` is checked exactly like any other reference (region, `global.`, never-allowed
      geographies, `eu.` rules). The reference is then resolved and does not make LZ-04 UNVERIFIED.
    - Otherwise (no matching resource, or no models) it stays UNVERIFIED as before.
+4. Any Bedrock ARN reference with an empty Region field (for example the region-less
+   `arn:aws:bedrock:::foundation-model/<id>` that a global profile resolves to) is a LZ-04 FAIL:
+   it can be served from any Region. This applies to plan and runtime references alike.
