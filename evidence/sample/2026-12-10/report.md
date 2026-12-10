@@ -4,8 +4,8 @@
 
 > **Synthetic fixture:** this plan was hand-built to mirror the Terraform with every value resolved. It is not the output of a real `terraform plan` against an AWS account.
 
-- Generated: 2026-12-10T19:51:34+00:00
-- Repository commit: `1c679e0`
+- Generated: 2026-12-10T20:01:38+00:00
+- Repository commit: `8647665`
 - Plan file: `fixtures/plan-good.json` (SHA-256 `c3e741df3985c01d988769132e20110f50865a1e8385bd37dd6a13de3307f0c9`), Terraform synthetic
 
 ## Design-time results (from the Terraform plan)
