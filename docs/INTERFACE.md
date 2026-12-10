@@ -62,4 +62,6 @@ LZ-04 FAIL, the rest PASS, exit 1. `fixtures/make_fixtures.py` regenerates both 
   `requestMetadata` and returns `request_metadata_logged: false`.
 - Returns `correlation_id`, `bedrock_request_id` (from `ResponseMetadata.RequestId`), `model_id`,
   `text` (concatenated text blocks), `usage`, `request_metadata_logged`.
-- The module-level client is created lazily by `_bedrock()`; tests may monkeypatch `handler._bedrock`.
+- The module-level client is created lazily by `_bedrock()`; tests may monkeypatch `_bedrock`.
+- `lambda` is a Python keyword, so load the handler by file path
+  (`importlib.util.spec_from_file_location("handler", "lambda/model_service/handler.py")`).
