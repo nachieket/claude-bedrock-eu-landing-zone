@@ -124,4 +124,8 @@ agents: the test agent wrote its suite from [`docs/INTERFACE.md`](docs/INTERFACE
 reading the implementation, and an independent reviewer's findings became contract amendment 1. Terraform syntax and security posture were checked with python-hcl2
 and Checkov; run `terraform validate` and `terraform plan` yourself before applying.
 
+## Related
+
+- [mcp-agent-authz-gateway](https://github.com/nachieket/mcp-agent-authz-gateway): the MCP gateway that sits between the Claude agent and the bank's tools (identity, least privilege, four-eyes step-up, audit).
+
 MIT licence.
