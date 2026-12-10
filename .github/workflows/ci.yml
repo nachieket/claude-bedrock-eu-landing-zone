@@ -17,7 +17,7 @@ jobs:
       - run: uv run ruff check validator scripts fixtures lambda tests
       - run: uv run ruff format --check validator scripts fixtures lambda tests
       - run: uv run pytest -q
-      - run: uv run python -m validator.validate fixtures/plan-good.json
+      - run: uv run python -m validator.validate fixtures/plan-good.json --fail-on-unverified
       - name: Broken plan must fail
         run: "! uv run python -m validator.validate fixtures/plan-broken.json"
       - name: Fixtures are reproducible

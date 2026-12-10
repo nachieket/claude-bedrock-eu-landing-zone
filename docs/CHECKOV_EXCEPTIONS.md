@@ -1,6 +1,6 @@
 # Checkov exceptions
 
-`checkov --config-file .checkov.yaml`: 63 passed, 0 failed, 11 skipped. Each skip is a
+`checkov --config-file .checkov.yaml`: 0 failed, 11 skipped. Each skip is a
 deliberate demo decision with its production answer. Three findings were fixed rather than
 skipped: the default security group is locked down, VPC flow logs go to the audit bucket, and
 the audit bucket has a lifecycle (retention) rule.

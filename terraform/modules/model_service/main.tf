@@ -1,5 +1,7 @@
 # The bank's AI service tier: a Lambda in the private subnets. Your laptop invokes it
 # through the normal AWS API; it reaches Bedrock only over the bedrock-runtime endpoint.
+# No resource-based policy is attached, so only IAM principals in this account that are
+# granted lambda:InvokeFunction on it can call it. Keep that grant narrow.
 
 variable "name" { type = string }
 variable "region" { type = string }
@@ -10,6 +12,7 @@ variable "subnet_ids" { type = list(string) }
 variable "vpc_id" { type = string }
 variable "vpc_cidr" { type = string }
 variable "bedrock_vpce_id" { type = string }
+variable "allowed_model_ids" { type = list(string) }
 
 data "archive_file" "package" {
   type        = "zip"
@@ -94,8 +97,9 @@ resource "aws_lambda_function" "model_service" {
 
   environment {
     variables = {
-      MODEL_ID       = var.model_id
-      BEDROCK_REGION = var.region
+      MODEL_ID          = var.model_id
+      ALLOWED_MODEL_IDS = join(",", distinct(concat([var.model_id], var.allowed_model_ids)))
+      BEDROCK_REGION    = var.region
     }
   }
 }

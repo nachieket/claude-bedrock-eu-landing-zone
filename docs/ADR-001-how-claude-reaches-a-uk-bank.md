@@ -41,8 +41,12 @@ call attributable; and a recorded basis for any data leaving the UK.
 
 ## Consequences
 
-- Good: no internet path from the workload; region pinning is enforced in IAM, in the endpoint
-  policy and by the plan validator; evidence can be regenerated on every change.
+- Good: no internet path from the workload; region pinning is enforced on the model service's
+  IAM role, in the endpoint policy (models and the bank's own account only) and by the plan
+  validator; evidence can be regenerated on every change and re-checked against the deployed account.
+- Gap, stated plainly: that pinning is not account-wide. Other principals in the account could
+  call Bedrock (including `global.*` profiles) over the public endpoint. Production adds an SCP
+  denying Bedrock outside approved regions and profiles.
 - Cost: interface endpoints bill per hour per AZ, which is why the demo uses one AZ and production uses two or three.
 - Limit, stated plainly: **in the demo, the agent and the MCP gateway run on a laptop**, so only
   the model call is private. Production places both inside the VPC and reaches Entra ID through

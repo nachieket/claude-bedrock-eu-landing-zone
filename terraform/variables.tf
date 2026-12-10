@@ -37,6 +37,12 @@ variable "model_id" {
   type        = string
 }
 
+variable "allowed_model_ids" {
+  description = "Model or profile IDs a caller may request instead of model_id. Defaults to model_id only."
+  type        = list(string)
+  default     = []
+}
+
 variable "vpc_cidr" {
   type    = string
   default = "10.40.0.0/24"
@@ -70,9 +76,9 @@ variable "enable_bedrock_data_events" {
 }
 
 variable "demo_force_destroy" {
-  description = "Let terraform destroy delete log buckets that contain logs. Demo only; never in production."
+  description = "Let terraform destroy delete log buckets that contain logs. Set true only in a throwaway demo account."
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "log_retention_days" {

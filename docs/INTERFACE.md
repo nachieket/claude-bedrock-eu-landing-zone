@@ -65,3 +65,43 @@ LZ-04 FAIL, the rest PASS, exit 1. `fixtures/make_fixtures.py` regenerates both 
 - The module-level client is created lazily by `_bedrock()`; tests may monkeypatch `_bedrock`.
 - `lambda` is a Python keyword, so load the handler by file path
   (`importlib.util.spec_from_file_location("handler", "lambda/model_service/handler.py")`).
+
+## Amendment 1 (after the independent security review)
+
+1. **LZ-01** also FAILs on: a route (in `aws_route`, `aws_route_table.route[]` or
+   `aws_default_route_table.route[]`) to `0.0.0.0/0` or `::/0` via **any non-local target**
+   (any `gateway_id` including `vgw-`, `transit_gateway_id`, `network_interface_id`,
+   `nat_gateway_id`): a default route through a VPN gateway can still reach the internet on-premises; an `aws_lambda_function` with
+   no `vpc_config` (or an empty one). Empty-string attributes count as unset.
+2. **LZ-02** also FAILs when the bedrock-runtime endpoint `policy` is null/empty, has an Allow with
+   action `*` or resource `*`, or has an Allow without an `aws:PrincipalAccount` or
+   `aws:PrincipalOrgID` condition. A `policy` key absent from `values` (computed) → UNVERIFIED.
+3. **LZ-03**: action matching is case-insensitive; any Allow using `NotAction` FAILs; `*` and
+   `bedrock:*` count as Bedrock actions. `aws:SourceVpce` must appear under the `StringEquals`
+   operator (not `...IfExists`, not `StringNot...`), and if the plan contains a bedrock-runtime
+   endpoint with a known `id`, the condition value must equal it. Attachments
+   (`aws_iam_role_policy_attachment`, `aws_iam_policy_attachment`, `aws_iam_user_policy_attachment`,
+   `aws_iam_group_policy_attachment`) of `arn:aws:iam::aws:policy/AmazonBedrock*`,
+   `AdministratorAccess` or `PowerUserAccess` FAIL.
+4. **LZ-04**: `MODEL_ID` may be an ARN: any model reference containing `global.` FAILs, ARN regions
+   must be approved, and an `application-inference-profile` ARN → UNVERIFIED (its routing isn't
+   visible in the plan). `eu.*` profiles are allowed only if `controls.yaml` declares
+   `eu_profile_destinations` (non-empty) and every one is in `approved_regions`; otherwise FAIL.
+5. **LZ-05**: an encryption rule with `aws:kms` but `kms_master_key_id` null/empty FAILs (AWS-managed
+   key, not customer-managed); key absent from `values` → UNVERIFIED. **LZ-05/LZ-08** match per bucket
+   by name when every bucket and config has a known `bucket` value; otherwise fall back to counts.
+6. **LZ-06**: a trail with `enable_logging: false` FAILs.
+7. **CLI**: `--fail-on-unverified` makes UNVERIFIED exit 1 as well (used in CI and `make plan`).
+8. **Synthetic fixtures** carry top-level `"northbridge_fixture": "synthetic"`; the evidence markdown
+   then says "Synthetic fixture" near the top.
+9. **Runtime evaluation**: `validator.runtime.evaluate_runtime(snapshot: dict) -> list[Result]` runs
+   all eight controls on the snapshot. A control whose snapshot section is absent → UNVERIFIED
+   (LZ-01 always; LZ-02 `bedrock_runtime_endpoints`; LZ-03 `model_service_role`; LZ-04 UNVERIFIED if either of those two is absent;
+   LZ-05 and LZ-08 `log_bucket`; LZ-06 `trail`; LZ-07 `invocation_logging`). A section present but
+   empty or null is evaluated (e.g. `invocation_logging: null` → LZ-07 FAIL). The evidence report's
+   `runtime` section adds `results`; the markdown includes them and the full snapshot (no truncation).
+   `snapshot(region, bucket, trail, session=None, role=None)` also captures, when `role` is given,
+   the role's inline policies (`iam.list_role_policies`/`get_role_policy`) and attached policy ARNs
+   (`iam.list_attached_role_policies`) under key `model_service_role`.
+10. **Lambda**: an event `model_id` is honoured only if it is in env `ALLOWED_MODEL_IDS`
+    (comma-separated; defaults to just `MODEL_ID`); otherwise `{"error": ...}` without calling Bedrock.

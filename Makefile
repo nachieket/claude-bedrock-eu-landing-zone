@@ -15,7 +15,7 @@ fixtures:
 
 # The 60-second path: no AWS account needed.
 validate:
-	uv run python -m validator.validate fixtures/plan-good.json
+	uv run python -m validator.validate fixtures/plan-good.json --fail-on-unverified
 
 validate-broken:
 	-uv run python -m validator.validate fixtures/plan-broken.json
@@ -33,6 +33,7 @@ lambda:
 plan: lambda
 	cd terraform && terraform init -input=false && terraform plan -out=tfplan -input=false
 	cd terraform && terraform show -json tfplan > ../plan.json
+	# A first plan leaves values computed at apply time UNVERIFIED; the runtime check covers them.
 	uv run python -m validator.validate plan.json
 
 check: lint test validate validate-broken

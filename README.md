@@ -13,7 +13,7 @@ examples (account `111122223333`). Not affiliated with Anthropic or AWS. Not leg
 flowchart LR
   Laptop[Agent and MCP gateway<br/>laptop in the demo] -->|aws lambda invoke<br/>prompt + correlation ID| L
   subgraph VPC[Northbridge VPC, eu-west-2, no internet gateway, no NAT]
-    L[Model service Lambda<br/>private subnet] -->|HTTPS 443| EP[bedrock-runtime<br/>interface endpoint<br/>endpoint policy: allowlisted models]
+    L[Model service Lambda<br/>private subnet] -->|HTTPS 443| EP[bedrock-runtime<br/>interface endpoint<br/>policy: allowlisted models,<br/>bank's own account only]
   end
   EP -->|PrivateLink| BR[Amazon Bedrock<br/>Claude, eu-west-2]
   BR -->|invocation logs, metadata only| S3[(Audit bucket<br/>KMS customer-managed key<br/>public access blocked)]
@@ -22,17 +22,19 @@ flowchart LR
 ```
 
 The Lambda's IAM policy allows `bedrock:InvokeModel` **only** for exact, allowlisted model ARNs
-**and only** when the call arrives through the private endpoint (`aws:SourceVpce`). It denies
-Bedrock in any region outside `approved_regions`.
+**and only** when the call arrives through the private endpoint (`aws:SourceVpce`), and denies
+Bedrock in any region outside `approved_regions`. The endpoint policy separately limits the
+endpoint to the allowlisted models and to the bank's own account (`aws:PrincipalAccount`), so a
+compromised workload can't use credentials from another AWS account to send data out through it.
 
 ## Controls the validator checks
 
 | ID | Control | Relevant to (themes, not compliance claims) |
 | --- | --- | --- |
 | LZ-01 | No internet gateway, NAT, Elastic IP or public-IP subnet | GDPR security of processing; DORA ICT risk; NIS2 |
-| LZ-02 | bedrock-runtime interface endpoint with private DNS | GDPR security of processing; DORA ICT risk |
-| LZ-03 | Bedrock permissions name exact ARNs and require the private endpoint | GDPR; DORA; NIS2 |
-| LZ-04 | No `global.*` profile; every model ARN in an approved region | GDPR international transfers; DORA ICT third-party risk |
+| LZ-02 | bedrock-runtime interface endpoint with private DNS; endpoint policy limited to allowlisted models and the bank's account | GDPR security of processing; DORA ICT risk |
+| LZ-03 | Bedrock permissions name exact ARNs and require the planned private endpoint (`StringEquals` only); no `NotAction`, no broad managed policies | GDPR; DORA; NIS2 |
+| LZ-04 | No `global.*` profile (in any form); every model ARN in an approved region; `eu.*` only with declared destinations | GDPR international transfers; DORA ICT third-party risk |
 | LZ-05 | KMS customer-managed encryption on log buckets, key rotation on | GDPR; DORA |
 | LZ-06 | CloudTrail log-file validation | DORA; NIS2; EU AI Act deployer log-keeping |
 | LZ-07 | Bedrock model invocation logging configured | EU AI Act deployer log-keeping; DORA |
@@ -40,19 +42,28 @@ Bedrock in any region outside `approved_regions`.
 
 Each control returns **PASS**, **FAIL** or **UNVERIFIED**. UNVERIFIED means Terraform only
 knows the value at apply time (for example, the endpoint ID inside the IAM policy on a first
-plan). It is never reported as a pass: the runtime snapshot covers it.
+plan). It is never reported as a pass. `--fail-on-unverified` turns it into a failure (CI uses
+it), and after apply the same eight checks run against a read-only snapshot of the deployed
+account (`validator.runtime`), which covers what the plan couldn't.
+
+The validator was hardened after an independent review found plans it wrongly passed: a
+managed `AmazonBedrockFullAccess` attachment, `Bedrock:*` in upper case, `NotAction`,
+`StringEqualsIfExists` on the endpoint condition, a `global.*` profile written as a full ARN,
+an open endpoint policy, a trail with logging switched off, and the AWS-managed key passing as
+"customer-managed". Each is now a failing test.
 
 ## Run it in 60 seconds (no AWS account)
 
 ```bash
 uv sync
-make validate          # good plan: 8 x PASS
+make validate          # good plan: 8 x PASS (with --fail-on-unverified)
 make validate-broken   # broken plan: LZ-01, LZ-03, LZ-04 FAIL
 make evidence          # writes evidence/sample/<date>/report.md and report.json
 make test
 ```
 
-The broken fixture contains three realistic mistakes: an internet gateway added "to debug", a
+Both fixtures are **synthetic**: hand-built to mirror the Terraform with every value resolved,
+and labelled as such in the evidence pack. The broken fixture contains three realistic mistakes: an internet gateway added "to debug", a
 wildcard Bedrock permission without the endpoint condition, and a `global.*` inference profile.
 
 ## Deploy it to your own account
@@ -73,33 +84,37 @@ aws lambda invoke --function-name northbridge-ai-model-service \
   --payload '{"prompt":"Summarise the lending policy in two lines","correlation_id":"demo-0001"}' out.json
 ```
 
-5. Runtime evidence (read-only calls, account ID sanitised):
-   `uv run python scripts/evidence_live.py --bucket <log bucket> --out evidence/runtime.json --sanitise`, then
+5. Runtime evidence (read-only calls, account ID sanitised), evaluated against the same controls:
+   `uv run python scripts/evidence_live.py --bucket <log bucket> --role northbridge-ai-model-service --out evidence/runtime.json --sanitise`, then
    `uv run python -m validator.evidence plan.json --runtime evidence/runtime.json`.
-6. Show a blocked call: invoke with a `model_id` that isn't allowlisted and look for
-   `AccessDenied` in CloudTrail event history (delivery can take 5 to 15 minutes).
+6. Show a blocked call: add a second model ID to `allowed_model_ids` (so the Lambda passes it on)
+   but **not** to `allowed_model_arns` (so IAM refuses it), invoke with that `model_id`, and find the
+   `AccessDenied` in CloudTrail event history (delivery can take 5 to 15 minutes). A model ID on
+   neither list is refused by the Lambda itself before Bedrock is called.
 7. `terraform destroy` the same day. Interface endpoints bill per hour per AZ; KMS keys go into
-   7-day scheduled deletion; demo log buckets are force-destroyed (never in production).
+   7-day scheduled deletion. Log buckets that hold logs block destroy unless you set
+   `demo_force_destroy = true` (throwaway demo accounts only; it's off by default).
 
 ## Decisions and trade-offs
 
 - [ADR-001](docs/ADR-001-how-claude-reaches-a-uk-bank.md): Claude API vs Bedrock vs Vertex AI vs Microsoft Foundry for a UK bank, with dated, linked sources and cells marked "verify".
 - **Audit vs data minimisation:** invocation logging is on, prompt text is off by default (`log_prompt_text = false`). Turning it on is a DPO decision with a purpose and a retention period.
-- **Checkov:** 63 checks pass; 11 demo exceptions are justified in [`docs/CHECKOV_EXCEPTIONS.md`](docs/CHECKOV_EXCEPTIONS.md). One of them: cross-region replication of audit logs would contradict the residency stance.
+- **Checkov:** all checks pass apart from 11 demo exceptions, which are justified in [`docs/CHECKOV_EXCEPTIONS.md`](docs/CHECKOV_EXCEPTIONS.md). One of them: cross-region replication of audit logs would contradict the residency stance.
 
 ## Limits
 
 - In the demo the agent and gateway run on a laptop, so only the model call is private. Production puts both in the VPC and reaches Entra ID through an egress proxy.
 - Plan evidence shows design intent; the runtime snapshot shows deployed state. Neither is a compliance opinion.
 - The Converse `requestMetadata` correlation ID: if your SDK or model rejects it, the Lambda retries without it and returns the Bedrock request ID to join logs on instead. Verify which applies in your account.
-- Not built here: Bedrock Guardrails, a multi-account landing zone, SIEM integration.
+- Region pinning is enforced on the model service role, the endpoint policy and the validator, not account-wide: other principals could still call Bedrock over the public endpoint. Production adds an SCP.
+- Not built here: Bedrock Guardrails, a multi-account landing zone, SIEM integration, account-wide SCPs.
 
 ## Built with Claude Code
 
 Designed by Nachiket Joshi: the controls, the UK-only stance, the UNVERIFIED status, the
 logging trade-off and the ADR decision. Built with Claude Code using separate build and test
 agents: the test agent wrote its suite from [`docs/INTERFACE.md`](docs/INTERFACE.md) without
-reading the implementation. Terraform syntax and security posture were checked with python-hcl2
+reading the implementation, and an independent reviewer's findings became contract amendment 1. Terraform syntax and security posture were checked with python-hcl2
 and Checkov; run `terraform validate` and `terraform plan` yourself before applying.
 
 MIT licence.

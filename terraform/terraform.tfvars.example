@@ -10,3 +10,6 @@ model_id = "<anthropic-model-id>"
 
 availability_zone_count = 1
 log_prompt_text         = false
+
+# Throwaway demo account only: lets `terraform destroy` delete log buckets that hold logs.
+demo_force_destroy = true

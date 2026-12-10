@@ -3,6 +3,9 @@
 # "compliant with". Check each article reference against the official text (docs/sources.md)
 # before relying on it. Not legal advice.
 approved_regions: [eu-west-2]   # UK-only stance; see ADR-001 for the EU-wide alternative
+# EU-wide stance only: list every destination region the eu.* profile can route to (from AWS
+# docs for your model, checked on the day), and add each one to approved_regions.
+eu_profile_destinations: []
 
 controls:
   LZ-01:
@@ -11,7 +14,7 @@ controls:
     relevant_to: [GDPR security of processing, DORA ICT risk management, NIS2 risk-management measures]
   LZ-02:
     title: Private connectivity to Bedrock
-    check: bedrock-runtime interface endpoint present with private DNS enabled
+    check: bedrock-runtime interface endpoint with private DNS, and an endpoint policy limited to allowlisted models and the bank's own principals
     relevant_to: [GDPR security of processing, DORA ICT risk management]
   LZ-03:
     title: Least-privilege model access

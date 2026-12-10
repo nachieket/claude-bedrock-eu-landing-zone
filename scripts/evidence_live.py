@@ -3,7 +3,8 @@
 Run during the apply window with credentials for the demo account:
 
     uv run python scripts/evidence_live.py --region eu-west-2 --bucket <log bucket> \
-        --trail northbridge-ai-trail --out evidence/runtime.json --sanitise
+        --trail northbridge-ai-trail --role northbridge-ai-model-service \\
+        --out evidence/runtime.json --sanitise
 
 Only Describe/Get/List calls are made. --sanitise replaces the account ID with AWS's
 documentation example (111122223333) so the file can be committed.
@@ -20,7 +21,16 @@ from typing import Any
 EXAMPLE_ACCOUNT = "111122223333"
 
 
-def snapshot(region: str, bucket: str, trail: str, session: Any = None) -> dict[str, Any]:
+def role_policies(iam: Any, role: str) -> dict[str, Any]:
+    inline = {
+        name: iam.get_role_policy(RoleName=role, PolicyName=name)["PolicyDocument"]
+        for name in iam.list_role_policies(RoleName=role)["PolicyNames"]
+    }
+    attached = [p["PolicyArn"] for p in iam.list_attached_role_policies(RoleName=role)["AttachedPolicies"]]
+    return {"role_name": role, "inline_policies": inline, "attached_policy_arns": attached}
+
+
+def snapshot(region: str, bucket: str, trail: str, session: Any = None, role: str | None = None) -> dict[str, Any]:
     import boto3
 
     s = session or boto3.Session(region_name=region)
@@ -37,7 +47,7 @@ def snapshot(region: str, bucket: str, trail: str, session: Any = None) -> dict[
         if r.get("ApplyServerSideEncryptionByDefault", {}).get("KMSMasterKeyID")
     ]
     trails = ct.describe_trails(trailNameList=[trail])["trailList"]
-    return {
+    data: dict[str, Any] = {
         "captured_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "account_id": s.client("sts").get_caller_identity()["Account"],
         "region": region,
@@ -62,11 +72,15 @@ def snapshot(region: str, bucket: str, trail: str, session: Any = None) -> dict[
             for t in trails
         ],
         "log_bucket": {
+            "name": bucket,
             "public_access_block": s3.get_public_access_block(Bucket=bucket)["PublicAccessBlockConfiguration"],
             "encryption": encryption,
             "kms_rotation": {k: kms.get_key_rotation_status(KeyId=k).get("KeyRotationEnabled") for k in key_ids},
         },
     }
+    if role:
+        data["model_service_role"] = role_policies(s.client("iam"), role)
+    return data
 
 
 def sanitise(data: Any, account_id: str) -> Any:
@@ -79,10 +93,11 @@ def main() -> None:  # pragma: no cover - needs AWS credentials
     p.add_argument("--region", default="eu-west-2")
     p.add_argument("--bucket", required=True)
     p.add_argument("--trail", default="northbridge-ai-trail")
+    p.add_argument("--role", default="northbridge-ai-model-service", help="model service IAM role name")
     p.add_argument("--out", type=Path, default=Path("evidence/runtime.json"))
     p.add_argument("--sanitise", action="store_true")
     a = p.parse_args()
-    data = snapshot(a.region, a.bucket, a.trail)
+    data = snapshot(a.region, a.bucket, a.trail, role=a.role)
     if a.sanitise:
         data = sanitise(data, data["account_id"])
     a.out.parent.mkdir(parents=True, exist_ok=True)

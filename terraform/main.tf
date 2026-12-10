@@ -18,6 +18,10 @@ module "network" {
   allowed_model_arns        = var.allowed_model_arns
   extra_interface_endpoints = var.extra_interface_endpoints
   flow_log_bucket_arn       = module.logging.log_bucket_arn
+  account_id                = local.account_id
+
+  # Flow-log delivery must start only after the bucket policy that authorises it exists.
+  depends_on = [module.logging]
 }
 
 module "logging" {
@@ -42,4 +46,5 @@ module "model_service" {
   vpc_id             = module.network.vpc_id
   vpc_cidr           = var.vpc_cidr
   bedrock_vpce_id    = module.network.bedrock_runtime_endpoint_id
+  allowed_model_ids  = var.allowed_model_ids
 }

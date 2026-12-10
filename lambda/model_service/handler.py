@@ -5,7 +5,7 @@ no internet route; its only way to Bedrock is the bedrock-runtime interface endp
 (the IAM policy requires aws:SourceVpce, so a call from anywhere else is denied).
 
 Event:  {"prompt": "...", "correlation_id": "<id from the gateway audit log>",
-         "model_id": "<optional override; must still be allowlisted>"}
+         "model_id": "<optional; must be in ALLOWED_MODEL_IDS>"}
 Return: {"correlation_id", "bedrock_request_id", "model_id", "text", "usage",
          "request_metadata_logged"}
 
@@ -43,7 +43,11 @@ def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
     correlation_id = str(event.get("correlation_id", ""))
     if not _CORRELATION_RE.fullmatch(correlation_id):
         return {"error": "correlation_id must be 1-64 characters of letters, digits or hyphens"}
-    model_id = str(event.get("model_id") or os.environ["MODEL_ID"])
+    default_model = os.environ["MODEL_ID"]
+    allowed = {m.strip() for m in os.environ.get("ALLOWED_MODEL_IDS", default_model).split(",") if m.strip()}
+    model_id = str(event.get("model_id") or default_model)
+    if model_id not in allowed:
+        return {"error": "model_id is not on this service's allowlist"}
 
     request: dict[str, Any] = {
         "modelId": model_id,

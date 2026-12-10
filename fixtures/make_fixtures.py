@@ -23,6 +23,7 @@ MODEL_ARN = f"arn:aws:bedrock:{REGION}::foundation-model/{MODEL_ID}"
 VPCE = "vpce-0123456789abcdef0"
 BUCKET = f"northbridge-ai-audit-{ACCOUNT}-{REGION}"
 TRAIL_ARN = f"arn:aws:cloudtrail:{REGION}:{ACCOUNT}:trail/northbridge-ai-trail"
+KMS_ARN = f"arn:aws:kms:{REGION}:{ACCOUNT}:key/00000000-0000-0000-0000-000000000000"
 
 
 def res(module: str, rtype: str, name: str, values: dict[str, Any], index: int | None = None) -> dict[str, Any]:
@@ -44,6 +45,7 @@ def endpoint_policy() -> str:
                     "Principal": "*",
                     "Action": ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
                     "Resource": [MODEL_ARN],
+                    "Condition": {"StringEquals": {"aws:PrincipalAccount": ACCOUNT}},
                 }
             ],
         }
@@ -96,6 +98,7 @@ def good_plan() -> dict[str, Any]:
             "aws_vpc_endpoint",
             "bedrock_runtime",
             {
+                "id": VPCE,
                 "service_name": f"com.amazonaws.{REGION}.bedrock-runtime",
                 "vpc_endpoint_type": "Interface",
                 "private_dns_enabled": True,
@@ -122,12 +125,15 @@ def good_plan() -> dict[str, Any]:
             "aws_s3_bucket_server_side_encryption_configuration",
             "audit",
             {
+                "bucket": BUCKET,
                 "rule": [
                     {
-                        "apply_server_side_encryption_by_default": [{"sse_algorithm": "aws:kms"}],
+                        "apply_server_side_encryption_by_default": [
+                            {"sse_algorithm": "aws:kms", "kms_master_key_id": KMS_ARN}
+                        ],
                         "bucket_key_enabled": True,
                     }
-                ]
+                ],
             },
         ),
         res(
@@ -178,13 +184,19 @@ def good_plan() -> dict[str, Any]:
             {
                 "function_name": "northbridge-ai-model-service",
                 "runtime": "python3.12",
+                "vpc_config": [
+                    {"subnet_ids": ["subnet-0123456789abcdef0"], "security_group_ids": ["sg-0123456789abcdef0"]}
+                ],
                 "environment": [{"variables": {"MODEL_ID": MODEL_ID, "BEDROCK_REGION": REGION}}],
             },
         ),
     ]
     return {
+        # Hand-built to mirror this repo's Terraform with every value resolved, as a second plan
+        # after a first apply would show. Not the output of a real `terraform plan`.
+        "northbridge_fixture": "synthetic",
         "format_version": "1.2",
-        "terraform_version": "1.9.8",
+        "terraform_version": "synthetic",
         "planned_values": {
             "root_module": {
                 "child_modules": [

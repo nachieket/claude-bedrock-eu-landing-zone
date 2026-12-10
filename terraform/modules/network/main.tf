@@ -8,6 +8,7 @@ variable "azs" { type = list(string) }
 variable "allowed_model_arns" { type = list(string) }
 variable "extra_interface_endpoints" { type = list(string) }
 variable "flow_log_bucket_arn" { type = string }
+variable "account_id" { type = string }
 
 resource "aws_vpc" "this" {
   cidr_block           = var.vpc_cidr
@@ -92,6 +93,11 @@ resource "aws_vpc_endpoint" "bedrock_runtime" {
         "bedrock:InvokeModelWithResponseStream",
       ]
       Resource = var.allowed_model_arns
+      # Only the bank's own principals may use this endpoint: blocks exfiltration with
+      # credentials from another AWS account through the bank's only path out.
+      Condition = {
+        StringEquals = { "aws:PrincipalAccount" = var.account_id }
+      }
     }]
   })
 
@@ -106,7 +112,22 @@ resource "aws_vpc_endpoint" "extra" {
   private_dns_enabled = true
   subnet_ids          = aws_subnet.private[*].id
   security_group_ids  = [aws_security_group.endpoints.id]
-  tags                = { Name = "${var.name}-${each.value}" }
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "BankPrincipalsOnly"
+      Effect    = "Allow"
+      Principal = "*"
+      Action    = "*"
+      Resource  = "*"
+      Condition = {
+        StringEquals = { "aws:PrincipalAccount" = var.account_id }
+      }
+    }]
+  })
+
+  tags = { Name = "${var.name}-${each.value}" }
 }
 
 output "vpc_id" { value = aws_vpc.this.id }

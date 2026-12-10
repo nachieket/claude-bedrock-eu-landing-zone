@@ -19,6 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from .runtime import evaluate_runtime
 from .validate import evaluate, load_controls
 
 DISCLAIMER = (
@@ -54,6 +55,7 @@ def build(plan_path: Path, runtime_path: Path | None = None) -> dict[str, Any]:
         "repo_commit": _git_commit(),
         "disclaimer": DISCLAIMER,
         "design_time": {
+            "synthetic_fixture": plan.get("northbridge_fixture") == "synthetic",
             "source": str(plan_path),
             "sha256": sha256_file(plan_path),
             "terraform_version": plan.get("terraform_version"),
@@ -62,7 +64,12 @@ def build(plan_path: Path, runtime_path: Path | None = None) -> dict[str, Any]:
     }
     if runtime_path:
         runtime = json.loads(runtime_path.read_text())
-        report["runtime"] = {"source": str(runtime_path), "sha256": sha256_file(runtime_path), "snapshot": runtime}
+        report["runtime"] = {
+            "source": str(runtime_path),
+            "sha256": sha256_file(runtime_path),
+            "results": [asdict(r) for r in evaluate_runtime(runtime)],
+            "snapshot": runtime,
+        }
     return report
 
 
@@ -73,6 +80,15 @@ def to_markdown(report: dict[str, Any]) -> str:
         "",
         f"> {report['disclaimer']}",
         "",
+        *(
+            [
+                "> **Synthetic fixture:** this plan was hand-built to mirror the Terraform with every value "
+                "resolved. It is not the output of a real `terraform plan` against an AWS account.",
+                "",
+            ]
+            if dt.get("synthetic_fixture")
+            else []
+        ),
         f"- Generated: {report['generated_at']}",
         f"- Repository commit: `{report['repo_commit']}`",
         f"- Plan file: `{dt['source']}` (SHA-256 `{dt['sha256']}`), Terraform {dt['terraform_version']}",
@@ -98,8 +114,16 @@ def to_markdown(report: dict[str, Any]) -> str:
             "",
             f"Source `{rt['source']}` (SHA-256 `{rt['sha256']}`), captured {rt['snapshot'].get('captured_at')}.",
             "",
+            "| Control | Result | Title |",
+            "| --- | --- | --- |",
+            *[f"| {r['control_id']} | {r['status']} | {r['title']} |" for r in rt["results"]],
+            "",
+            *[f"- **{r['control_id']} {r['status']}**: {f}" for r in rt["results"] for f in r["findings"]],
+            "",
+            "Full snapshot:",
+            "",
             "```json",
-            json.dumps(rt["snapshot"], indent=2)[:6000],
+            json.dumps(rt["snapshot"], indent=2),
             "```",
         ]
     else:

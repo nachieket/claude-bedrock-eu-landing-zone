@@ -1,6 +1,7 @@
 {
+  "northbridge_fixture": "synthetic",
   "format_version": "1.2",
-  "terraform_version": "1.9.8",
+  "terraform_version": "synthetic",
   "planned_values": {
     "root_module": {
       "child_modules": [
@@ -74,10 +75,11 @@
               "type": "aws_vpc_endpoint",
               "name": "bedrock_runtime",
               "values": {
+                "id": "vpce-0123456789abcdef0",
                 "service_name": "com.amazonaws.eu-west-2.bedrock-runtime",
                 "vpc_endpoint_type": "Interface",
                 "private_dns_enabled": true,
-                "policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Sid\": \"InvokeAllowlistedModelsOnly\", \"Effect\": \"Allow\", \"Principal\": \"*\", \"Action\": [\"bedrock:InvokeModel\", \"bedrock:InvokeModelWithResponseStream\"], \"Resource\": [\"arn:aws:bedrock:eu-west-2::foundation-model/example.anthropic-claude-model-v1:0\"]}]}"
+                "policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Sid\": \"InvokeAllowlistedModelsOnly\", \"Effect\": \"Allow\", \"Principal\": \"*\", \"Action\": [\"bedrock:InvokeModel\", \"bedrock:InvokeModelWithResponseStream\"], \"Resource\": [\"arn:aws:bedrock:eu-west-2::foundation-model/example.anthropic-claude-model-v1:0\"], \"Condition\": {\"StringEquals\": {\"aws:PrincipalAccount\": \"111122223333\"}}}]}"
               }
             },
             {
@@ -130,11 +132,13 @@
               "type": "aws_s3_bucket_server_side_encryption_configuration",
               "name": "audit",
               "values": {
+                "bucket": "northbridge-ai-audit-111122223333-eu-west-2",
                 "rule": [
                   {
                     "apply_server_side_encryption_by_default": [
                       {
-                        "sse_algorithm": "aws:kms"
+                        "sse_algorithm": "aws:kms",
+                        "kms_master_key_id": "arn:aws:kms:eu-west-2:111122223333:key/00000000-0000-0000-0000-000000000000"
                       }
                     ],
                     "bucket_key_enabled": true
@@ -226,6 +230,16 @@
               "values": {
                 "function_name": "northbridge-ai-model-service",
                 "runtime": "python3.12",
+                "vpc_config": [
+                  {
+                    "subnet_ids": [
+                      "subnet-0123456789abcdef0"
+                    ],
+                    "security_group_ids": [
+                      "sg-0123456789abcdef0"
+                    ]
+                  }
+                ],
                 "environment": [
                   {
                     "variables": {
