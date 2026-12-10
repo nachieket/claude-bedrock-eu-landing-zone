@@ -1,0 +1,126 @@
+{
+  "generated_at": "2026-12-10T19:31:22+00:00",
+  "repo_commit": "9cc21e5",
+  "disclaimer": "Independent demonstration for a fictional bank (Northbridge Bank). Not affiliated with Anthropic or AWS. Not legal advice: 'relevant to' marks obligation themes a control produces evidence for, never compliance with them.",
+  "design_time": {
+    "source": "fixtures/plan-good.json",
+    "sha256": "63af809e10b26422ea7bbf00e1a9d184c06f1ec7de9f126ff59e26ee1735ce7b",
+    "terraform_version": "1.9.8",
+    "results": [
+      {
+        "control_id": "LZ-01",
+        "title": "No internet path from the workload network",
+        "status": "PASS",
+        "findings": [],
+        "checked": [
+          "module.network.aws_vpc.this",
+          "module.network.aws_subnet.private[0]",
+          "module.network.aws_route_table.private"
+        ],
+        "relevant_to": [
+          "GDPR security of processing",
+          "DORA ICT risk management",
+          "NIS2 risk-management measures"
+        ]
+      },
+      {
+        "control_id": "LZ-02",
+        "title": "Private connectivity to Bedrock",
+        "status": "PASS",
+        "findings": [],
+        "checked": [
+          "module.network.aws_vpc_endpoint.bedrock_runtime"
+        ],
+        "relevant_to": [
+          "GDPR security of processing",
+          "DORA ICT risk management"
+        ]
+      },
+      {
+        "control_id": "LZ-03",
+        "title": "Least-privilege model access",
+        "status": "PASS",
+        "findings": [],
+        "checked": [
+          "module.model_service.aws_iam_role_policy.bedrock_invoke"
+        ],
+        "relevant_to": [
+          "GDPR security of processing",
+          "DORA ICT risk management",
+          "NIS2 risk-management measures"
+        ]
+      },
+      {
+        "control_id": "LZ-04",
+        "title": "Inference stays in approved regions",
+        "status": "PASS",
+        "findings": [],
+        "checked": [
+          "module.model_service.aws_iam_role_policy.bedrock_invoke",
+          "module.model_service.aws_lambda_function.model_service",
+          "module.network.aws_vpc_endpoint.bedrock_runtime"
+        ],
+        "relevant_to": [
+          "GDPR international transfers",
+          "DORA ICT third-party risk"
+        ]
+      },
+      {
+        "control_id": "LZ-05",
+        "title": "Customer-managed encryption for audit logs",
+        "status": "PASS",
+        "findings": [],
+        "checked": [
+          "module.logging.aws_s3_bucket.audit",
+          "module.logging.aws_s3_bucket_server_side_encryption_configuration.audit",
+          "module.logging.aws_kms_key.logs"
+        ],
+        "relevant_to": [
+          "GDPR security of processing",
+          "DORA ICT risk management"
+        ]
+      },
+      {
+        "control_id": "LZ-06",
+        "title": "Tamper-evident API audit trail",
+        "status": "PASS",
+        "findings": [],
+        "checked": [
+          "module.logging.aws_cloudtrail.this"
+        ],
+        "relevant_to": [
+          "DORA ICT risk management",
+          "NIS2 risk-management measures",
+          "EU AI Act deployer log-keeping"
+        ]
+      },
+      {
+        "control_id": "LZ-07",
+        "title": "Model invocation logging",
+        "status": "PASS",
+        "findings": [],
+        "checked": [
+          "module.logging.aws_bedrock_model_invocation_logging_configuration.this"
+        ],
+        "relevant_to": [
+          "EU AI Act deployer log-keeping",
+          "DORA ICT risk management"
+        ]
+      },
+      {
+        "control_id": "LZ-08",
+        "title": "No public log storage",
+        "status": "PASS",
+        "findings": [],
+        "checked": [
+          "module.logging.aws_s3_bucket.audit",
+          "module.logging.aws_s3_bucket_public_access_block.audit"
+        ],
+        "relevant_to": [
+          "GDPR security of processing",
+          "NIS2 risk-management measures"
+        ]
+      }
+    ]
+  }
+}

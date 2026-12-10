@@ -1,0 +1,47 @@
+name: ci
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    # No AWS credentials: runs on committed, sanitised fixtures only.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync
+      - run: uv run ruff check validator scripts fixtures lambda tests
+      - run: uv run ruff format --check validator scripts fixtures lambda tests
+      - run: uv run pytest -q
+      - run: uv run python -m validator.validate fixtures/plan-good.json
+      - name: Broken plan must fail
+        run: "! uv run python -m validator.validate fixtures/plan-broken.json"
+      - name: Fixtures are reproducible
+        run: uv run python fixtures/make_fixtures.py && git diff --exit-code fixtures/
+
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform -chdir=terraform fmt -check -recursive
+      - run: terraform -chdir=terraform init -backend=false
+      - run: mkdir -p build/lambda && cp lambda/model_service/handler.py build/lambda/
+      - run: terraform -chdir=terraform validate
+      - uses: bridgecrewio/checkov-action@v12
+        with:
+          config_file: .checkov.yaml
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
