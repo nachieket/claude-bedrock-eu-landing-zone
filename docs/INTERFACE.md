@@ -137,3 +137,29 @@ LZ-04 FAIL, the rest PASS, exit 1. `fixtures/make_fixtures.py` regenerates both 
    (UNVERIFIED). If reading one attached policy fails, the snapshot records it with a null document
    and continues. Routes via an internet, egress-only or NAT gateway FAIL whatever their destination
    (the internal-CIDR exception applies to the other targets).
+
+## Amendment 3 (10 Dec 2026, vendor check before the first live deploy)
+
+Finding: in eu-west-2, current Claude models on `bedrock-runtime` are invoked in-Region through
+an **application inference profile** created from the London foundation-model ARN, not through
+the bare model ID ([AWS blog, single-Region Claude on Bedrock](https://aws.amazon.com/blogs/machine-learning/enforcing-data-residency-with-single-region-claude-code-on-amazon-bedrock)).
+The plan can't show where such a profile routes, so LZ-04 stays UNVERIFIED on the plan. The
+runtime snapshot now resolves it.
+
+1. `scripts/evidence_live.py`
+   - `referenced_application_profiles(data: dict) -> list[str]`: sorted, unique ARNs containing
+     `application-inference-profile/` found anywhere in `Resource` values of the model-service role
+     policies (`model_service_role.inline_policies` values and `attached_policies` values that are
+     dicts) and of `bedrock_runtime_endpoints[*].policy`. Pure function.
+   - `snapshot(...)` adds `inference_profiles`: always present; maps each such ARN to
+     `{"type": <type>, "models": [<modelArn>, ...]}` from `bedrock.get_inference_profile`, or to
+     `None` when it can't be read.
+2. `validator/runtime.py` `snapshot_to_resources`: one Resource per readable profile, address
+   `runtime.inference_profile[<arn>]`, type `aws_bedrock_inference_profile`, values
+   `{"arn": <arn>, "models": [{"model_arn": <m>}, ...]}`. `None` entries produce nothing.
+3. `validator/validate.py` LZ-04, for a reference containing `application-inference-profile/`:
+   - The profile ARN's own region must be in `approved_regions` (FAIL otherwise), resolved or not.
+   - If an `aws_bedrock_inference_profile` resource has the same `arn` and at least one model, each
+     `model_arn` is checked exactly like any other reference (region, `global.`, never-allowed
+     geographies, `eu.` rules). The reference is then resolved and does not make LZ-04 UNVERIFIED.
+   - Otherwise (no matching resource, or no models) it stays UNVERIFIED as before.
