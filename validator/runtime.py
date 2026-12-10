@@ -119,6 +119,16 @@ def snapshot_to_resources(snap: dict[str, Any]) -> list[Resource]:
                     {"arn": arn, "policy": _policy_text(documents[arn])},
                 )
             )
+    for arn, profile in (snap.get("inference_profiles") or {}).items():
+        if isinstance(profile, dict):
+            models = [{"model_arn": m} for m in profile.get("models") or []]
+            rs.append(
+                Resource(
+                    f"runtime.inference_profile[{arn}]",
+                    "aws_bedrock_inference_profile",
+                    {"arn": arn, "models": models},
+                )
+            )
     return rs
 
 

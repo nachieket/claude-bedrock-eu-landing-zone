@@ -1,4 +1,4 @@
-.PHONY: install lint test fixtures validate validate-broken evidence lambda plan check
+.PHONY: install lint test fixtures validate validate-broken evidence lambda plan check live-check discover
 
 install:
 	uv sync
@@ -37,3 +37,11 @@ plan: lambda
 	uv run python -m validator.validate plan.json
 
 check: lint test validate validate-broken
+
+# Live acceptance run in your AWS account (asks before apply and destroy). See docs/LIVE_TEST_PLAN.md.
+live-check:
+	scripts/live-check.sh
+
+# Read-only: which Claude models and profiles your account can use in eu-west-2.
+discover:
+	scripts/live-check.sh --discover

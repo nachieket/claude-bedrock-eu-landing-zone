@@ -77,11 +77,18 @@ wildcard Bedrock permission without the endpoint condition, and a `global.*` inf
 
 Prerequisites: Terraform 1.6+, AWS credentials, Anthropic model access enabled in Bedrock.
 
+The whole sequence below (discover, plan, apply, call Claude, runtime evidence, CloudTrail proof
+that the call used the endpoint, the AccessDenied demo, destroy) is automated by
+`scripts/live-check.sh`; see [docs/LIVE_TEST_PLAN.md](docs/LIVE_TEST_PLAN.md). The manual steps:
+
 1. Check which Claude models are offered in eu-west-2 itself and which only through `eu.*`
    cross-region profiles. Decide the UK-only or EU-wide stance and record it in
    [ADR-001](docs/ADR-001-how-claude-reaches-a-uk-bank.md). For `eu.*`, add the profile's
    destination regions to `approved_regions` and the destination model ARNs to `allowed_model_arns`.
-2. `cp terraform/terraform.tfvars.example terraform/terraform.tfvars` and fill in exact ARNs.
+2. `cp terraform/terraform.tfvars.example terraform/terraform.tfvars` and fill in exact ARNs. In
+   London, current Claude models are reached in-Region through an application inference profile:
+   `scripts/live-check.sh --create-profile <model id>` creates one and prints the lines to paste.
+   The runtime evidence then confirms where the profile routes (LZ-04).
 3. `make plan` packages the Lambda with a current boto3, runs `terraform plan`, and validates the real plan.
 4. `cd terraform && terraform apply`, then invoke the model service:
 

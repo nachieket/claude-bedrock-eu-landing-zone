@@ -1,8 +1,9 @@
 # ADR-001: How Claude reaches Northbridge Bank
 
 - Status: **Proposed** (decision owner: Northbridge CISO and DPO; fictional)
-- Date: 10 Dec 2026. Every vendor fact below is dated and linked; cells marked **verify** must be
-  checked against the vendor's current documentation before this is relied on.
+- Date: 10 Dec 2026. Vendor facts last checked 10 Dec 2026 against the linked pages. Cells still
+  marked **verify** were not confirmed from public documentation; check them before relying on them.
+  Model and profile availability also varies by account: `scripts/live-check.sh --discover` records it.
 - Not legal advice.
 
 ## Context
@@ -16,10 +17,10 @@ call attributable; and a recorded basis for any data leaving the UK.
 
 | | Claude API (first party) | Amazon Bedrock | Google Vertex AI | Microsoft Foundry |
 | --- | --- | --- | --- | --- |
-| Where inference runs | `inference_geo`: `global` (default) or `us` ([Anthropic docs](https://platform.claude.com/docs/en/manage-claude/data-residency)) | Region of the endpoint, or the geography of a cross-region inference profile (`eu.*`, `global.*`). **Verify** which Claude models are offered in-region in eu-west-2 | Regional or multi-region endpoints. **Verify** current EU options | Global Standard or Data Zone Standard (US) ([Microsoft Learn](https://learn.microsoft.com/en-my/Azure/foundry/foundry-models/concepts/claude-models-hosting-comparison)) |
-| Where stored data lives | Workspace geo: currently `us` only (same Anthropic page) | Customer's AWS account and region for logs it configures. **Verify** AWS's Bedrock data-handling terms | **Verify** | Anthropic acts as an independent data processor for prompts and outputs ([Microsoft Learn](https://learn.microsoft.com/en-my/Azure/foundry/responsible-ai/claude-models/data-privacy)) |
-| Retention / ZDR | Zero data retention available by arrangement; data residency is ZDR-eligible (same Anthropic page) | **Verify** AWS's statement on prompt and output storage | **Verify** | **Verify** |
-| Private connectivity | Public API endpoint | VPC interface endpoint for `bedrock-runtime` (this repo) | Private Service Connect. **Verify** for Claude models | Private endpoints for Foundry resources. **Verify** for Claude models |
+| Where inference runs | `inference_geo`: `global` (default) or `us` ([Anthropic docs](https://platform.claude.com/docs/en/manage-claude/data-residency)) | In-Region in eu-west-2 for current Claude models through an **application inference profile** copied from the London model ARN ([AWS blog](https://aws.amazon.com/blogs/machine-learning/enforcing-data-residency-with-single-region-claude-code-on-amazon-bedrock)); or a geographic profile (`eu.*`), whose requests stay within that geography's Regions ([AWS docs](https://docs.aws.amazon.com/bedrock/latest/userguide/cross-region-inference.html)). `global.*` routes to any commercial Region. Each profile's destinations: recorded per account by `scripts/live-check.sh --discover` | EU multi-region endpoint, or regional `europe-west1` (Belgium) and `europe-west4` (Netherlands) for Claude; London (`europe-west2`) is not listed for Claude processing ([Google docs](https://cloud.google.com/vertex-ai/generative-ai/docs/learn/data-residency), [Google blog](https://cloud.google.com/blog/products/ai-machine-learning/multi-region-endpoints-for-claude-available-on-vertex-ai)) | Global Standard, or US Data Zone Standard for models hosted on Azure; no EU data zone ([Anthropic docs](https://platform.claude.com/docs/build-with-claude/claude-in-microsoft-foundry)) |
+| Where stored data lives | Workspace geo: currently `us` only (same Anthropic page) | Bedrock doesn't store or log prompts and completions, use them to train AWS models, or give them to third parties ([AWS docs](https://docs.aws.amazon.com/bedrock/latest/userguide/data-protection.html)). Logs the bank configures stay in its account and Region | Data at rest stays in the location the customer selected ([Google docs](https://cloud.google.com/vertex-ai/generative-ai/docs/learn/data-residency)) | Anthropic acts as an independent data processor for prompts and outputs ([Microsoft Learn](https://learn.microsoft.com/en-my/Azure/foundry/responsible-ai/claude-models/data-privacy)) |
+| Retention / ZDR | Zero data retention available by arrangement; data residency is ZDR-eligible (same Anthropic page) | Retention modes: `none` (ZDR) is set through Bedrock Projects, which run on the `bedrock-mantle` endpoint; under `default`, some models may retain data for up to 30 days for trust and safety ([AWS security blog](https://aws.amazon.com/blogs/security/enforce-zero-data-retention-on-amazon-bedrock-with-bedrock-projects-and-service-control-policies/)). **Verify** which applies to the chosen model on `bedrock-runtime` | **Verify** | **Verify** |
+| Private connectivity | Public API endpoint | VPC interface endpoint for `bedrock-runtime` (this repo) | Private Service Connect endpoint for Google APIs, shown working with Claude in Google's codelab ([codelab](https://codelabs.developers.google.com/codelabs/anthropic-on-vertexai-psc)); VPC Service Controls for exfiltration limits | Private endpoints for Foundry resources. **Verify** for Claude models |
 | Commercial prerequisites | Anthropic account | AWS account; model access enabled in Bedrock | GCP project | EA or MCA-E subscription ([Microsoft Learn training](https://learn.microsoft.com/en-us/training/modules/claude-in-foundry/02-foundry)) |
 
 ## Decision
@@ -28,7 +29,9 @@ call attributable; and a recorded basis for any data leaving the UK.
    private subnets with no internet route. The IAM policy only allows invocation through that
    endpoint (`aws:SourceVpce`) and only for exact, allowlisted model ARNs.
 2. **UK-only stance by default** (`approved_regions = ["eu-west-2"]`) when the chosen Claude
-   model is available in-region. If it is only offered through an `eu.*` cross-region profile,
+   model is available in-region. In London that means an application inference profile copied
+   from the eu-west-2 model ARN (`scripts/live-check.sh --create-profile`); the IAM policy allows
+   both the profile and the model, and the runtime evidence confirms where the profile routes. If it is only offered through an `eu.*` cross-region profile,
    the EU-wide stance may be adopted **only with a recorded transfer assessment** naming the
    destination regions, and `approved_regions` is widened to exactly those regions.
    `global.*` profiles are never allowed (validator control LZ-04).

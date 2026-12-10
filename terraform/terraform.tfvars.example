@@ -2,11 +2,14 @@
 region           = "eu-west-2"
 approved_regions = ["eu-west-2"] # UK-only stance. EU-wide: add the eu.* profile's destination regions.
 
-# Exact ARNs only. Example shapes, replace <...> with real IDs from the Bedrock console:
+# Exact ARNs only. UK-only stance (in-Region in London): an application inference profile copied
+# from the eu-west-2 model. `scripts/live-check.sh --create-profile <model id>` makes one and prints
+# these lines. IAM needs both the profile and the model it copies.
 allowed_model_arns = [
+  "arn:aws:bedrock:eu-west-2:<account>:application-inference-profile/<profile id>",
   "arn:aws:bedrock:eu-west-2::foundation-model/<anthropic-model-id>",
 ]
-model_id = "<anthropic-model-id>"
+model_id = "arn:aws:bedrock:eu-west-2:<account>:application-inference-profile/<profile id>"
 
 availability_zone_count = 1
 log_prompt_text         = false

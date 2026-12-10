@@ -399,19 +399,38 @@ def lz04(rs: list[Resource], cfg: dict[str, Any]) -> tuple[Status, list[str], li
             if entry.strip():
                 refs.append((f"{r.address} (ALLOWED_MODEL_IDS)", entry.strip()))
 
+    profiles: dict[str, list[str]] = {}
+    for r in of_type(rs, "aws_bedrock_inference_profile"):
+        arn = r.values.get("arn")
+        if isinstance(arn, str):
+            profiles[arn] = [str(m.get("model_arn")) for m in r.values.get("models") or [] if m.get("model_arn")]
+
+    expanded: list[tuple[str, str]] = []
     for address, ref in refs:
+        if "application-inference-profile/" not in ref:
+            expanded.append((address, ref))
+            continue
+        checked.append(address)
+        region = _arn_region(ref)
+        if region and region not in approved:
+            findings.append(f"{address}: {ref} is in {region}, outside approved regions {sorted(approved)}")
+        if profiles.get(ref):
+            # Resolved from the deployed account: judge the models the profile actually routes to.
+            expanded += [(f"{address} -> {ref}", m) for m in profiles[ref]]
+        else:
+            unknown.append(f"{address}: {ref} is an application inference profile; its routing isn't visible here")
+
+    for address, ref in expanded:
         checked.append(address)
         model = _model_part(ref)
         if "global." in ref:
             findings.append(f"{address}: {ref} is a global inference profile that can route anywhere")
             continue
-        if "application-inference-profile/" in ref:
-            unknown.append(
-                f"{address}: {ref} is an application inference profile; its routing isn't visible in the plan"
-            )
-            continue
         region = _arn_region(ref)
-        if region and region not in approved:
+        if region == "" and ref.startswith("arn:"):
+            # arn:aws:bedrock:::foundation-model/... is how global routing appears: any Region.
+            findings.append(f"{address}: {ref} has no Region, so it can be served from any Region")
+        elif region and region not in approved:
             findings.append(f"{address}: {ref} is in {region}, outside approved regions {sorted(approved)}")
         if model.startswith(PROFILE_GEOS_NEVER_ALLOWED):
             findings.append(f"{address}: {model} is a cross-region profile outside the approved geography")

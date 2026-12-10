@@ -42,6 +42,42 @@ def role_policies(iam: Any, role: str) -> dict[str, Any]:
     }
 
 
+_APP_PROFILE = "application-inference-profile/"
+
+
+def _resources(doc: Any) -> list[str]:
+    if not isinstance(doc, dict):
+        return []
+    out: list[str] = []
+    statements = doc.get("Statement")
+    for st in statements if isinstance(statements, list) else [statements]:
+        if isinstance(st, dict):
+            res = st.get("Resource")
+            out += [str(r) for r in (res if isinstance(res, list) else [res]) if r]
+    return out
+
+
+def referenced_application_profiles(data: dict[str, Any]) -> list[str]:
+    """Application inference profile ARNs named in the role or endpoint policies."""
+    docs: list[Any] = []
+    role = data.get("model_service_role") or {}
+    docs += list((role.get("inline_policies") or {}).values())
+    docs += [d for d in (role.get("attached_policies") or {}).values() if isinstance(d, dict)]
+    docs += [e.get("policy") for e in data.get("bedrock_runtime_endpoints") or []]
+    return sorted({r for d in docs for r in _resources(d) if _APP_PROFILE in r})
+
+
+def describe_profiles(bedrock: Any, arns: list[str]) -> dict[str, Any]:
+    profiles: dict[str, Any] = {}
+    for arn in arns:
+        try:
+            p = bedrock.get_inference_profile(inferenceProfileIdentifier=arn)
+            profiles[arn] = {"type": p.get("type"), "models": [m["modelArn"] for m in p.get("models", [])]}
+        except Exception:  # unreadable: recorded as None, so LZ-04 stays UNVERIFIED for it
+            profiles[arn] = None
+    return profiles
+
+
 def snapshot(
     region: str,
     bucket: str,
@@ -100,6 +136,7 @@ def snapshot(
     }
     if role:
         data["model_service_role"] = role_policies(s.client("iam"), role)
+    data["inference_profiles"] = describe_profiles(bedrock, referenced_application_profiles(data))
     return data
 
 
