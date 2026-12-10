@@ -65,6 +65,48 @@ DENY_STAR = {
 }
 
 
+def endpoint_policy(resources=None, condition=True, action=None) -> str:
+    """Amendment 1: endpoint policy Allow scoped by aws:PrincipalAccount."""
+    stmt = {
+        "Effect": "Allow",
+        "Principal": "*",
+        "Action": action or ["bedrock:InvokeModel"],
+        "Resource": [GOOD_MODEL_ARN] if resources is None else resources,
+    }
+    if condition:
+        stmt["Condition"] = {"StringEquals": {"aws:PrincipalAccount": ACCOUNT}}
+    return policy_json([stmt])
+
+
+KMS_KEY_ARN = f"arn:aws:kms:eu-west-2:{ACCOUNT}:key/11111111-2222-3333-4444-555555555555"
+
+
+def sse(algorithm="aws:kms", key=KMS_KEY_ARN, bucket="audit", key_present=True) -> dict:
+    default = {"sse_algorithm": algorithm}
+    if key_present:
+        default["kms_master_key_id"] = key
+    values = {"rule": [{"apply_server_side_encryption_by_default": [default]}]}
+    if bucket is not None:
+        values["bucket"] = bucket
+    return values
+
+
+def pab(bucket="audit", **overrides) -> dict:
+    values = {
+        "block_public_acls": True,
+        "block_public_policy": True,
+        "ignore_public_acls": True,
+        "restrict_public_buckets": True,
+    }
+    values.update(overrides)
+    if bucket is not None:
+        values["bucket"] = bucket
+    return values
+
+
+LAMBDA_VPC_CONFIG = [{"subnet_ids": ["subnet-0abc"], "security_group_ids": ["sg-0abc"]}]
+
+
 def good_resources(
     *,
     iam_statements: list[dict] | None = None,
@@ -73,16 +115,7 @@ def good_resources(
 ) -> list[dict]:
     """A minimal flat resource list that should pass all eight controls."""
     statements = iam_statements if iam_statements is not None else [bedrock_allow(), DENY_STAR]
-    ep_policy = policy_json(
-        [
-            {
-                "Effect": "Allow",
-                "Principal": "*",
-                "Action": ["bedrock:InvokeModel"],
-                "Resource": endpoint_resources if endpoint_resources is not None else [GOOD_MODEL_ARN],
-            }
-        ]
-    )
+    ep_policy = endpoint_policy(endpoint_resources if endpoint_resources is not None else [GOOD_MODEL_ARN])
     return [
         res("aws_vpc", "this", {"cidr_block": "10.40.0.0/24"}),
         res("aws_subnet", "private", {"map_public_ip_on_launch": False}),
@@ -99,29 +132,20 @@ def good_resources(
         ),
         res("aws_kms_key", "logs", {"enable_key_rotation": True}),
         res("aws_s3_bucket", "audit", {"bucket": "audit"}),
-        res(
-            "aws_s3_bucket_public_access_block",
-            "audit",
-            {
-                "block_public_acls": True,
-                "block_public_policy": True,
-                "ignore_public_acls": True,
-                "restrict_public_buckets": True,
-            },
-        ),
-        res(
-            "aws_s3_bucket_server_side_encryption_configuration",
-            "audit",
-            {"rule": [{"apply_server_side_encryption_by_default": [{"sse_algorithm": "aws:kms"}]}]},
-        ),
-        res("aws_cloudtrail", "this", {"enable_log_file_validation": True}),
+        res("aws_s3_bucket_public_access_block", "audit", pab()),
+        res("aws_s3_bucket_server_side_encryption_configuration", "audit", sse()),
+        res("aws_cloudtrail", "this", {"enable_log_file_validation": True, "enable_logging": True}),
         res(
             "aws_bedrock_model_invocation_logging_configuration",
             "this",
             {"logging_config": [{"s3_config": [{"bucket_name": "audit", "key_prefix": "bedrock"}]}]},
         ),
         res("aws_iam_role_policy", "bedrock_invoke", {"policy": policy_json(statements)}),
-        res("aws_lambda_function", "svc", {"environment": [{"variables": {"MODEL_ID": model_id}}]}),
+        res(
+            "aws_lambda_function",
+            "svc",
+            {"environment": [{"variables": {"MODEL_ID": model_id}}], "vpc_config": copy.deepcopy(LAMBDA_VPC_CONFIG)},
+        ),
     ]
 
 

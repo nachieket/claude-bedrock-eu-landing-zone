@@ -35,7 +35,7 @@ def test_build_keys_and_sha256():
     dt_ = report["design_time"]
     assert {"source", "sha256", "terraform_version", "results"} <= set(dt_)
     assert dt_["sha256"] == hashlib.sha256(PLAN_GOOD.read_bytes()).hexdigest()
-    assert dt_["terraform_version"] == "1.9.8"
+    assert dt_["terraform_version"] == json.loads(PLAN_GOOD.read_text())["terraform_version"]
     assert [r["control_id"] for r in dt_["results"]] == CONTROL_IDS
     assert all(isinstance(r, dict) for r in dt_["results"])
     json.dumps(report)  # must be JSON-serialisable

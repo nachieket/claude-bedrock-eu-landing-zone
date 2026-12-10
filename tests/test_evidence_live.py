@@ -97,14 +97,15 @@ class FakePaginator:
 
 
 class FakeClient:
-    def __init__(self, service, calls):
+    def __init__(self, service, calls, responses):
         self.service = service
         self.calls = calls
+        self.responses = responses
         self.exceptions = _Exceptions()
 
     def _call(self, op, kwargs):
         self.calls.append((self.service, op, kwargs))
-        return json.loads(json.dumps(CANNED.get(op, {})))
+        return json.loads(json.dumps(self.responses.get(op, {})))
 
     def get_paginator(self, op):
         self.calls.append((self.service, "get_paginator", {"op": op}))
@@ -121,14 +122,15 @@ class FakeClient:
 
 
 class FakeSession:
-    def __init__(self):
+    def __init__(self, overrides: dict | None = None):
+        self.responses = {**CANNED, **(overrides or {})}
         self.calls: list = []
         self.clients: list = []
         self.region_name = "eu-west-2"
 
     def client(self, service, *args, **kwargs):
         self.clients.append(service)
-        return FakeClient(service, self.calls)
+        return FakeClient(service, self.calls, self.responses)
 
 
 # ---------------------------------------------------------------- sanitise

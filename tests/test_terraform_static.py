@@ -110,3 +110,17 @@ def test_tfvars_gitignored():
     lines = [ln.strip() for ln in (REPO / ".gitignore").read_text().splitlines()]
     assert any(ln in {"terraform.tfvars", "*.tfvars", "**/terraform.tfvars"} for ln in lines)
     assert (TF_ROOT / "terraform.tfvars.example").exists()
+
+
+def test_lambda_functions_in_vpc(resources):
+    fns = of_type(resources, "aws_lambda_function")
+    assert fns
+    for _, _, name, body in fns:
+        assert body.get("vpc_config"), f"{name} has no vpc_config"
+
+
+def test_bedrock_runtime_endpoint_has_policy(resources):
+    eps = [r for r in of_type(resources, "aws_vpc_endpoint") if "bedrock-runtime" in str(r[3].get("service_name", ""))]
+    for _, _, name, body in eps:
+        assert body.get("policy"), name
+        assert "PrincipalAccount" in str(body["policy"]) or "PrincipalOrgID" in str(body["policy"]), name

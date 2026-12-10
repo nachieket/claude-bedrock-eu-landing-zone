@@ -140,7 +140,9 @@ def test_other_errors_not_retried(mod, monkeypatch):
     assert len(f.calls) == 1
 
 
-def test_event_model_id_overrides_env(mod, fake):
+def test_event_model_id_overrides_env(mod, fake, monkeypatch):
+    # Amendment 1 item 10: the override must be listed in ALLOWED_MODEL_IDS.
+    monkeypatch.setenv("ALLOWED_MODEL_IDS", "env.example-model-v1:0,event.example-model-v2:0")
     out = mod.handler({"prompt": "hi", "correlation_id": "c", "model_id": "event.example-model-v2:0"})
     assert fake.calls[0]["modelId"] == "event.example-model-v2:0"
     assert out["model_id"] == "event.example-model-v2:0"
@@ -157,3 +159,41 @@ def test_bedrock_client_is_lazy(monkeypatch):
     spec.loader.exec_module(m)
     assert created == []
     assert callable(m._bedrock)
+
+
+# ---------------------------------------------------------------- Amendment 1 item 10: ALLOWED_MODEL_IDS
+
+
+def test_event_model_id_not_allowed_by_default(mod, fake, monkeypatch):
+    monkeypatch.delenv("ALLOWED_MODEL_IDS", raising=False)
+    out = mod.handler({"prompt": "hi", "correlation_id": "c", "model_id": "other.example-model-v9:0"})
+    assert "error" in out
+    assert fake.calls == []
+
+
+def test_event_model_id_equal_to_env_allowed_by_default(mod, fake, monkeypatch):
+    monkeypatch.delenv("ALLOWED_MODEL_IDS", raising=False)
+    out = mod.handler({"prompt": "hi", "correlation_id": "c", "model_id": "env.example-model-v1:0"})
+    assert "error" not in out
+    assert fake.calls[0]["modelId"] == "env.example-model-v1:0"
+
+
+def test_event_model_id_not_in_allow_list_rejected(mod, fake, monkeypatch):
+    monkeypatch.setenv("ALLOWED_MODEL_IDS", "env.example-model-v1:0,event.example-model-v2:0")
+    out = mod.handler({"prompt": "hi", "correlation_id": "c", "model_id": "global.example-model-v2:0"})
+    assert "error" in out
+    assert fake.calls == []
+
+
+def test_event_model_id_prefix_of_allowed_rejected(mod, fake, monkeypatch):
+    monkeypatch.setenv("ALLOWED_MODEL_IDS", "env.example-model-v1:0,event.example-model-v2:0")
+    out = mod.handler({"prompt": "hi", "correlation_id": "c", "model_id": "event.example-model-v2"})
+    assert "error" in out
+    assert fake.calls == []
+
+
+def test_no_event_model_id_uses_env(mod, fake, monkeypatch):
+    monkeypatch.setenv("ALLOWED_MODEL_IDS", "env.example-model-v1:0")
+    out = mod.handler({"prompt": "hi", "correlation_id": "c"})
+    assert out["model_id"] == "env.example-model-v1:0"
+    assert fake.calls[0]["modelId"] == "env.example-model-v1:0"

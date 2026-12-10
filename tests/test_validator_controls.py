@@ -20,6 +20,7 @@ from tests.conftest import (
     policy_json,
     replace,
     res,
+    sse,
 )
 from validator import validate
 
@@ -48,6 +49,7 @@ def _findings(results, cid):
 def eu_wide_controls():
     c = copy.deepcopy(validate.load_controls())
     c["approved_regions"] = ["eu-west-1", "eu-west-2", "eu-west-3"]
+    c["eu_profile_destinations"] = ["eu-west-1", "eu-west-2", "eu-west-3"]
     return c
 
 
@@ -272,9 +274,9 @@ def test_lz03_condition_other_key_without_sourcevpce_fails():
     assert status(run(good_resources(iam_statements=[stmt])), "LZ-03") == "FAIL"
 
 
-def test_lz03_sourcevpce_under_any_operator_passes():
+def test_lz03_sourcevpce_list_value_under_string_equals_passes():
     stmt = bedrock_allow(condition=False)
-    stmt["Condition"] = {"StringEqualsIfExists": {"aws:SourceVpce": [VPCE]}}
+    stmt["Condition"] = {"StringEquals": {"aws:SourceVpce": [VPCE]}}
     assert status(run(good_resources(iam_statements=[stmt])), "LZ-03") == "PASS"
 
 
@@ -447,7 +449,7 @@ def test_lz05_pass_dsse():
     resources = replace(
         good_resources(),
         "aws_s3_bucket_server_side_encryption_configuration",
-        {"rule": [{"apply_server_side_encryption_by_default": [{"sse_algorithm": "aws:kms:dsse"}]}]},
+        sse("aws:kms:dsse"),
     )
     assert_only(run(resources), "LZ-05", "PASS")
 
@@ -462,7 +464,7 @@ def test_lz05_fail(case):
         resources = replace(
             resources,
             "aws_s3_bucket_server_side_encryption_configuration",
-            {"rule": [{"apply_server_side_encryption_by_default": [{"sse_algorithm": "AES256"}]}]},
+            sse("AES256", key_present=False),
         )
     elif case == "missing-config":
         resources = replace(resources, "aws_s3_bucket_server_side_encryption_configuration", remove=True)
@@ -545,10 +547,6 @@ def test_lz08_fail_setting_absent():
 def test_lz08_fail_fewer_blocks_than_buckets():
     resources = good_resources() + [
         res("aws_s3_bucket", "second", {"bucket": "second"}),
-        res(
-            "aws_s3_bucket_server_side_encryption_configuration",
-            "second",
-            {"rule": [{"apply_server_side_encryption_by_default": [{"sse_algorithm": "aws:kms"}]}]},
-        ),
+        res("aws_s3_bucket_server_side_encryption_configuration", "second", sse(bucket="second")),
     ]
     assert_only(run(resources), "LZ-08", "FAIL")
