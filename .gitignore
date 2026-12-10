@@ -1,0 +1,21 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+build/
+# Terraform: state and real variable files never leave your machine.
+.terraform/
+.terraform.lock.hcl.bak
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+terraform.tfvars
+crash.log
+plan.json
+# Evidence from a real account stays local unless sanitised and reviewed.
+evidence/*
+!evidence/.gitkeep
+!evidence/sample/
+.env

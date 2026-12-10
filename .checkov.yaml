@@ -1,0 +1,17 @@
+# Accepted demo exceptions. Each one is justified in docs/CHECKOV_EXCEPTIONS.md.
+directory: [terraform]
+framework: [terraform]
+compact: true
+quiet: true
+skip-check:
+  - CKV2_AWS_10   # CloudTrail to CloudWatch Logs
+  - CKV2_AWS_62   # S3 event notifications
+  - CKV_AWS_18    # S3 server access logging
+  - CKV_AWS_144   # S3 cross-region replication
+  - CKV_AWS_252   # CloudTrail SNS topic
+  - CKV_AWS_115   # Lambda reserved concurrency
+  - CKV_AWS_116   # Lambda dead-letter queue
+  - CKV_AWS_173   # Lambda environment variable encryption
+  - CKV_AWS_272   # Lambda code signing
+  - CKV_AWS_50    # Lambda X-Ray tracing
+  - CKV_AWS_394   # Availability zone pinning

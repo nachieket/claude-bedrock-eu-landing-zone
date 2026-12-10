@@ -1,0 +1,39 @@
+# Control catalogue for the validator and the evidence pack.
+# "relevant_to" lists obligation themes a control produces evidence for. It never means
+# "compliant with". Check each article reference against the official text (docs/sources.md)
+# before relying on it. Not legal advice.
+approved_regions: [eu-west-2]   # UK-only stance; see ADR-001 for the EU-wide alternative
+
+controls:
+  LZ-01:
+    title: No internet path from the workload network
+    check: No internet gateway, NAT gateway, Elastic IP or public-IP-on-launch subnet in the plan
+    relevant_to: [GDPR security of processing, DORA ICT risk management, NIS2 risk-management measures]
+  LZ-02:
+    title: Private connectivity to Bedrock
+    check: bedrock-runtime interface endpoint present with private DNS enabled
+    relevant_to: [GDPR security of processing, DORA ICT risk management]
+  LZ-03:
+    title: Least-privilege model access
+    check: Every IAM Allow for bedrock actions names exact ARNs (no wildcards) and requires aws:SourceVpce
+    relevant_to: [GDPR security of processing, DORA ICT risk management, NIS2 risk-management measures]
+  LZ-04:
+    title: Inference stays in approved regions
+    check: No global.* inference profile; every Bedrock ARN is in an approved region
+    relevant_to: [GDPR international transfers, DORA ICT third-party risk]
+  LZ-05:
+    title: Customer-managed encryption for audit logs
+    check: Every bucket encrypted with aws:kms; every KMS key has rotation enabled
+    relevant_to: [GDPR security of processing, DORA ICT risk management]
+  LZ-06:
+    title: Tamper-evident API audit trail
+    check: CloudTrail log-file validation enabled
+    relevant_to: [DORA ICT risk management, NIS2 risk-management measures, EU AI Act deployer log-keeping]
+  LZ-07:
+    title: Model invocation logging
+    check: Bedrock model invocation logging configured to S3
+    relevant_to: [EU AI Act deployer log-keeping, DORA ICT risk management]
+  LZ-08:
+    title: No public log storage
+    check: Every bucket has a public access block with all four settings true
+    relevant_to: [GDPR security of processing, NIS2 risk-management measures]

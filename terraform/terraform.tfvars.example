@@ -1,0 +1,12 @@
+# Copy to terraform.tfvars (git-ignored) and fill in from tonight's Bedrock model check.
+region           = "eu-west-2"
+approved_regions = ["eu-west-2"] # UK-only stance. EU-wide: add the eu.* profile's destination regions.
+
+# Exact ARNs only. Example shapes, replace <...> with real IDs from the Bedrock console:
+allowed_model_arns = [
+  "arn:aws:bedrock:eu-west-2::foundation-model/<anthropic-model-id>",
+]
+model_id = "<anthropic-model-id>"
+
+availability_zone_count = 1
+log_prompt_text         = false

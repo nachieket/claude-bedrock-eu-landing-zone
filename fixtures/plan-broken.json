@@ -1,0 +1,244 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.9.8",
+  "planned_values": {
+    "root_module": {
+      "child_modules": [
+        {
+          "address": "module.network",
+          "resources": [
+            {
+              "address": "module.network.aws_vpc.this",
+              "mode": "managed",
+              "type": "aws_vpc",
+              "name": "this",
+              "values": {
+                "cidr_block": "10.40.0.0/24",
+                "enable_dns_support": true,
+                "enable_dns_hostnames": true
+              }
+            },
+            {
+              "address": "module.network.aws_subnet.private[0]",
+              "mode": "managed",
+              "type": "aws_subnet",
+              "name": "private",
+              "values": {
+                "cidr_block": "10.40.0.0/26",
+                "availability_zone": "eu-west-2a",
+                "map_public_ip_on_launch": false
+              },
+              "index": 0
+            },
+            {
+              "address": "module.network.aws_route_table.private",
+              "mode": "managed",
+              "type": "aws_route_table",
+              "name": "private",
+              "values": {
+                "route": []
+              }
+            },
+            {
+              "address": "module.network.aws_default_security_group.default",
+              "mode": "managed",
+              "type": "aws_default_security_group",
+              "name": "default",
+              "values": {
+                "ingress": [],
+                "egress": []
+              }
+            },
+            {
+              "address": "module.network.aws_flow_log.vpc",
+              "mode": "managed",
+              "type": "aws_flow_log",
+              "name": "vpc",
+              "values": {
+                "traffic_type": "ALL",
+                "log_destination_type": "s3"
+              }
+            },
+            {
+              "address": "module.network.aws_security_group.endpoints",
+              "mode": "managed",
+              "type": "aws_security_group",
+              "name": "endpoints",
+              "values": {
+                "name": "northbridge-ai-endpoints"
+              }
+            },
+            {
+              "address": "module.network.aws_vpc_endpoint.bedrock_runtime",
+              "mode": "managed",
+              "type": "aws_vpc_endpoint",
+              "name": "bedrock_runtime",
+              "values": {
+                "service_name": "com.amazonaws.eu-west-2.bedrock-runtime",
+                "vpc_endpoint_type": "Interface",
+                "private_dns_enabled": true,
+                "policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Sid\": \"InvokeAllowlistedModelsOnly\", \"Effect\": \"Allow\", \"Principal\": \"*\", \"Action\": [\"bedrock:InvokeModel\", \"bedrock:InvokeModelWithResponseStream\"], \"Resource\": [\"arn:aws:bedrock:eu-west-2::foundation-model/example.anthropic-claude-model-v1:0\"]}]}"
+              }
+            },
+            {
+              "address": "module.network.aws_internet_gateway.debug",
+              "mode": "managed",
+              "type": "aws_internet_gateway",
+              "name": "debug",
+              "values": {}
+            }
+          ]
+        },
+        {
+          "address": "module.logging",
+          "resources": [
+            {
+              "address": "module.logging.aws_kms_key.logs",
+              "mode": "managed",
+              "type": "aws_kms_key",
+              "name": "logs",
+              "values": {
+                "enable_key_rotation": true,
+                "deletion_window_in_days": 7
+              }
+            },
+            {
+              "address": "module.logging.aws_s3_bucket.audit",
+              "mode": "managed",
+              "type": "aws_s3_bucket",
+              "name": "audit",
+              "values": {
+                "bucket": "northbridge-ai-audit-111122223333-eu-west-2",
+                "force_destroy": true
+              }
+            },
+            {
+              "address": "module.logging.aws_s3_bucket_public_access_block.audit",
+              "mode": "managed",
+              "type": "aws_s3_bucket_public_access_block",
+              "name": "audit",
+              "values": {
+                "block_public_acls": true,
+                "block_public_policy": true,
+                "ignore_public_acls": true,
+                "restrict_public_buckets": true
+              }
+            },
+            {
+              "address": "module.logging.aws_s3_bucket_server_side_encryption_configuration.audit",
+              "mode": "managed",
+              "type": "aws_s3_bucket_server_side_encryption_configuration",
+              "name": "audit",
+              "values": {
+                "rule": [
+                  {
+                    "apply_server_side_encryption_by_default": [
+                      {
+                        "sse_algorithm": "aws:kms"
+                      }
+                    ],
+                    "bucket_key_enabled": true
+                  }
+                ]
+              }
+            },
+            {
+              "address": "module.logging.aws_s3_bucket_lifecycle_configuration.audit",
+              "mode": "managed",
+              "type": "aws_s3_bucket_lifecycle_configuration",
+              "name": "audit",
+              "values": {
+                "rule": [
+                  {
+                    "id": "audit-retention",
+                    "status": "Enabled",
+                    "expiration": [
+                      {
+                        "days": 30
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "address": "module.logging.aws_cloudtrail.this",
+              "mode": "managed",
+              "type": "aws_cloudtrail",
+              "name": "this",
+              "values": {
+                "name": "northbridge-ai-trail",
+                "enable_log_file_validation": true,
+                "is_multi_region_trail": true,
+                "s3_key_prefix": "cloudtrail"
+              }
+            },
+            {
+              "address": "module.logging.aws_bedrock_model_invocation_logging_configuration.this",
+              "mode": "managed",
+              "type": "aws_bedrock_model_invocation_logging_configuration",
+              "name": "this",
+              "values": {
+                "logging_config": [
+                  {
+                    "text_data_delivery_enabled": false,
+                    "image_data_delivery_enabled": false,
+                    "embedding_data_delivery_enabled": false,
+                    "s3_config": [
+                      {
+                        "bucket_name": "northbridge-ai-audit-111122223333-eu-west-2",
+                        "key_prefix": "bedrock"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "address": "module.model_service",
+          "resources": [
+            {
+              "address": "module.model_service.aws_iam_role.model_service",
+              "mode": "managed",
+              "type": "aws_iam_role",
+              "name": "model_service",
+              "values": {
+                "name": "northbridge-ai-model-service"
+              }
+            },
+            {
+              "address": "module.model_service.aws_iam_role_policy.bedrock_invoke",
+              "mode": "managed",
+              "type": "aws_iam_role_policy",
+              "name": "bedrock_invoke",
+              "values": {
+                "name": "invoke-allowlisted-models-via-endpoint",
+                "policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Sid\": \"InvokeAllowlistedModelsThroughPrivateEndpoint\", \"Effect\": \"Allow\", \"Action\": [\"bedrock:InvokeModel\", \"bedrock:InvokeModelWithResponseStream\"], \"Resource\": \"*\"}, {\"Sid\": \"DenyBedrockOutsideApprovedRegions\", \"Effect\": \"Deny\", \"Action\": \"bedrock:*\", \"Resource\": \"*\", \"Condition\": {\"StringNotEquals\": {\"aws:RequestedRegion\": [\"eu-west-2\"]}}}]}"
+              }
+            },
+            {
+              "address": "module.model_service.aws_lambda_function.model_service",
+              "mode": "managed",
+              "type": "aws_lambda_function",
+              "name": "model_service",
+              "values": {
+                "function_name": "northbridge-ai-model-service",
+                "runtime": "python3.12",
+                "environment": [
+                  {
+                    "variables": {
+                      "MODEL_ID": "global.example.anthropic-claude-model-v1:0",
+                      "BEDROCK_REGION": "eu-west-2"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,26 @@
+[project]
+name = "northbridge-landing-zone"
+version = "1.0.0"
+description = "Private Claude-on-Bedrock landing zone for a fictional UK bank, with a plan validator and evidence pack."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.12"
+dependencies = ["pyyaml>=6", "boto3>=1.35"]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.8", "python-hcl2>=5"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+ignore = ["S101"]
